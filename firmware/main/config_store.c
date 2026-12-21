@@ -1,0 +1,537 @@
+#include "config_store.h"
+
+#include <ctype.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "freertos/FreeRTOS.h"
+#include "freertos/semphr.h"
+#include "nvs.h"
+#include "nvs_flash.h"
+#include "esp_log.h"
+#include "esp_mac.h"
+
+static const char *TAG = "CFG_STORE";
+static const char *NVS_NS = "voicestudio";
+static const char *NVS_KEY = "cfg_json";
+
+static SemaphoreHandle_t s_mutex = NULL;
+static vs_config_t s_cfg;
+
+static void safe_copy(char *dst, size_t dst_len, const char *src)
+{
+    if (!dst || dst_len == 0) return;
+    if (!src) {
+        dst[0] = '\0';
+        return;
+    }
+    strncpy(dst, src, dst_len - 1);
+    dst[dst_len - 1] = '\0';
+}
+
+bool config_store_is_safe_gpio(int pin)
+{
+    // ESP32-S3 valid GPIOs: 0..48; block SPI flash/Octal PSRAM pins 26..37 and UART0/USB straps warning
+    if (pin < 0 || pin > 48) return false;
+    if (pin >= 26 && pin <= 37) return false;
+    return true;
+}
+
+bool config_store_sanitize_phrase(const char *in, char *out, size_t out_len)
+{
+    if (!in || !out || out_len < 2) return false;
+
+    size_t w = 0;
+    bool prev_space = true;
+    for (size_t i = 0; in[i] != '\0' && w < out_len - 1; i++) {
+        unsigned char c = (unsigned char)in[i];
+        if (isalpha(c)) {
+            out[w++] = (char)tolower(c);
+            prev_space = false;
+        } else if (c == ' ' || c == '\t' || c == '-' || c == '_') {
+            if (!prev_space) {
+                out[w++] = ' ';
+                prev_space = true;
+            }
+        }
+    }
+    while (w > 0 && out[w - 1] == ' ') {
+        w--;
+    }
+    out[w] = '\0';
+    return w >= 2;
+}
+
+static void add_default_cmd(vs_config_t *c, int id, const char *phrase, const char *type,
+                            int pin, int val, int angle, int freq, int dur,
+                            int r, int g, int b, int nleds)
+{
+    if (c->command_count >= VS_MAX_COMMANDS) return;
+    vs_command_t *cmd = &c->commands[c->command_count++];
+    cmd->id = id;
+    safe_copy(cmd->phrase, sizeof(cmd->phrase), phrase);
+    cmd->enabled = true;
+    safe_copy(cmd->action.type, sizeof(cmd->action.type), type);
+    cmd->action.pin = pin;
+    cmd->action.value = val;
+    cmd->action.angle = angle;
+    cmd->action.freq_hz = freq;
+    cmd->action.duration_ms = dur;
+    cmd->action.r = r;
+    cmd->action.g = g;
+    cmd->action.b = b;
+    cmd->action.num_leds = nleds;
+}
+
+static void load_defaults(vs_config_t *c)
+{
+    memset(c, 0, sizeof(*c));
+    safe_copy(c->device_name, sizeof(c->device_name), "Voice Studio S3");
+
+    uint8_t mac[6] = {0};
+    esp_read_mac(mac, ESP_MAC_WIFI_SOFTAP);
+    snprintf(c->ap_ssid, sizeof(c->ap_ssid), "VoiceStudio-%02X%02X", mac[4], mac[5]);
+    safe_copy(c->ap_pass, sizeof(c->ap_pass), "voicestudio");
+    c->sta_ssid[0] = '\0';
+    c->sta_pass[0] = '\0';
+
+    c->mic_bclk = 4;
+    c->mic_ws = 5;
+    c->mic_din = 6;
+    c->mic_gain_pct = 200;
+
+    c->listen_timeout_ms = 6000;
+    c->min_prob = 0.20f;
+    c->continuous = true;
+    c->status_led_pin = 48;
+    safe_copy(c->status_led_type, sizeof(c->status_led_type), "ws2812");
+
+    c->command_count = 0;
+    add_default_cmd(c, 1,  "turn on the light",  "gpio_high",   2,  100, 0,   2000, 200, 0,   0,   0,   1);
+    add_default_cmd(c, 2,  "turn off the light", "gpio_low",    2,  0,   0,   2000, 200, 0,   0,   0,   1);
+    add_default_cmd(c, 3,  "toggle the light",   "gpio_toggle", 2,  0,   0,   2000, 200, 0,   0,   0,   1);
+    add_default_cmd(c, 4,  "turn on fan",        "gpio_high",   15, 100, 0,   2000, 200, 0,   0,   0,   1);
+    add_default_cmd(c, 5,  "turn off fan",       "gpio_low",    15, 0,   0,   2000, 200, 0,   0,   0,   1);
+    add_default_cmd(c, 6,  "open the door",      "servo",       14, 0,   120, 2000, 200, 0,   0,   0,   1);
+    add_default_cmd(c, 7,  "close the door",     "servo",       14, 0,   0,   2000, 200, 0,   0,   0,   1);
+    add_default_cmd(c, 8,  "play a beep",        "buzzer",      16, 0,   0,   2000, 250, 0,   0,   0,   1);
+    add_default_cmd(c, 9,  "turn on red",        "rgb",         48, 0,   0,   2000, 200, 255, 0,   0,   1);
+    add_default_cmd(c, 10, "turn on green",      "rgb",         48, 0,   0,   2000, 200, 0,   255, 0,   1);
+    add_default_cmd(c, 11, "turn on blue",       "rgb",         48, 0,   0,   2000, 200, 0,   0,   255, 1);
+    add_default_cmd(c, 12, "all lights off",     "rgb",         48, 0,   0,   2000, 200, 0,   0,   0,   1);
+}
+
+static cJSON *config_to_cjson(const vs_config_t *c)
+{
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "device_name", c->device_name);
+
+    cJSON *wifi = cJSON_AddObjectToObject(root, "wifi");
+    cJSON_AddStringToObject(wifi, "ap_ssid", c->ap_ssid);
+    cJSON_AddStringToObject(wifi, "ap_pass", c->ap_pass);
+    cJSON_AddStringToObject(wifi, "sta_ssid", c->sta_ssid);
+    cJSON_AddStringToObject(wifi, "sta_pass", c->sta_pass);
+
+    cJSON *mic = cJSON_AddObjectToObject(root, "mic");
+    cJSON_AddNumberToObject(mic, "bclk", c->mic_bclk);
+    cJSON_AddNumberToObject(mic, "ws", c->mic_ws);
+    cJSON_AddNumberToObject(mic, "din", c->mic_din);
+    cJSON_AddNumberToObject(mic, "gain_pct", c->mic_gain_pct);
+
+    cJSON *sr = cJSON_AddObjectToObject(root, "sr");
+    cJSON_AddNumberToObject(sr, "listen_timeout_ms", c->listen_timeout_ms);
+    cJSON_AddNumberToObject(sr, "min_prob", c->min_prob);
+    cJSON_AddBoolToObject(sr, "continuous", c->continuous);
+    cJSON_AddNumberToObject(sr, "status_led_pin", c->status_led_pin);
+    cJSON_AddStringToObject(sr, "status_led_type", c->status_led_type);
+
+    cJSON *cmds = cJSON_AddArrayToObject(root, "commands");
+    for (int i = 0; i < c->command_count; i++) {
+        const vs_command_t *cmd = &c->commands[i];
+        cJSON *obj = cJSON_CreateObject();
+        cJSON_AddNumberToObject(obj, "id", cmd->id);
+        cJSON_AddStringToObject(obj, "phrase", cmd->phrase);
+        cJSON_AddBoolToObject(obj, "enabled", cmd->enabled);
+
+        cJSON *act = cJSON_AddObjectToObject(obj, "action");
+        cJSON_AddStringToObject(act, "type", cmd->action.type);
+        cJSON_AddNumberToObject(act, "pin", cmd->action.pin);
+        cJSON_AddNumberToObject(act, "value", cmd->action.value);
+        cJSON_AddNumberToObject(act, "angle", cmd->action.angle);
+        cJSON_AddNumberToObject(act, "freq_hz", cmd->action.freq_hz);
+        cJSON_AddNumberToObject(act, "duration_ms", cmd->action.duration_ms);
+        cJSON_AddNumberToObject(act, "r", cmd->action.r);
+        cJSON_AddNumberToObject(act, "g", cmd->action.g);
+        cJSON_AddNumberToObject(act, "b", cmd->action.b);
+        cJSON_AddNumberToObject(act, "num_leds", cmd->action.num_leds);
+
+        cJSON_AddItemToArray(cmds, obj);
+    }
+    return root;
+}
+
+static bool parse_action_obj(cJSON *act, vs_action_t *out, char *err_buf, size_t err_len)
+{
+    if (!cJSON_IsObject(act)) {
+        snprintf(err_buf, err_len, "missing action object");
+        return false;
+    }
+    cJSON *type = cJSON_GetObjectItem(act, "type");
+    if (!cJSON_IsString(type) || !type->valuestring[0]) {
+        snprintf(err_buf, err_len, "missing action type");
+        return false;
+    }
+    memset(out, 0, sizeof(*out));
+    safe_copy(out->type, sizeof(out->type), type->valuestring);
+
+    cJSON *pin = cJSON_GetObjectItem(act, "pin");
+    out->pin = cJSON_IsNumber(pin) ? pin->valueint : -1;
+
+    if (strcmp(out->type, "log_only") != 0 && !config_store_is_safe_gpio(out->pin)) {
+        snprintf(err_buf, err_len, "unsafe or invalid GPIO pin %d (26-37 reserved for flash/PSRAM)", out->pin);
+        return false;
+    }
+
+    cJSON *v;
+    v = cJSON_GetObjectItem(act, "value");
+    out->value = cJSON_IsNumber(v) ? v->valueint : 100;
+    if (out->value < 0) out->value = 0;
+    if (out->value > 100) out->value = 100;
+
+    v = cJSON_GetObjectItem(act, "angle");
+    out->angle = cJSON_IsNumber(v) ? v->valueint : 90;
+    if (out->angle < 0) out->angle = 0;
+    if (out->angle > 180) out->angle = 180;
+
+    v = cJSON_GetObjectItem(act, "freq_hz");
+    out->freq_hz = cJSON_IsNumber(v) ? v->valueint : 2000;
+    if (out->freq_hz < 100) out->freq_hz = 100;
+    if (out->freq_hz > 10000) out->freq_hz = 10000;
+
+    v = cJSON_GetObjectItem(act, "duration_ms");
+    out->duration_ms = cJSON_IsNumber(v) ? v->valueint : 200;
+    if (out->duration_ms < 20) out->duration_ms = 20;
+    if (out->duration_ms > 10000) out->duration_ms = 10000;
+
+    v = cJSON_GetObjectItem(act, "r");
+    out->r = cJSON_IsNumber(v) ? v->valueint : 0;
+    if (out->r < 0) out->r = 0;
+    if (out->r > 255) out->r = 255;
+
+    v = cJSON_GetObjectItem(act, "g");
+    out->g = cJSON_IsNumber(v) ? v->valueint : 0;
+    if (out->g < 0) out->g = 0;
+    if (out->g > 255) out->g = 255;
+
+    v = cJSON_GetObjectItem(act, "b");
+    out->b = cJSON_IsNumber(v) ? v->valueint : 0;
+    if (out->b < 0) out->b = 0;
+    if (out->b > 255) out->b = 255;
+
+    v = cJSON_GetObjectItem(act, "num_leds");
+    out->num_leds = cJSON_IsNumber(v) ? v->valueint : 1;
+    if (out->num_leds < 1) out->num_leds = 1;
+    if (out->num_leds > 64) out->num_leds = 64;
+
+    return true;
+}
+
+static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_config_t *out,
+                              bool *out_reboot, char *err_buf, size_t err_len)
+{
+    cJSON *root = cJSON_Parse(json_str);
+    if (!root) {
+        snprintf(err_buf, err_len, "invalid JSON");
+        return false;
+    }
+
+    *out = *base;
+    bool reboot = false;
+    cJSON *item;
+
+    item = cJSON_GetObjectItem(root, "device_name");
+    if (cJSON_IsString(item) && item->valuestring[0]) {
+        safe_copy(out->device_name, sizeof(out->device_name), item->valuestring);
+    }
+
+    cJSON *wifi = cJSON_GetObjectItem(root, "wifi");
+    if (cJSON_IsObject(wifi)) {
+        item = cJSON_GetObjectItem(wifi, "ap_ssid");
+        if (cJSON_IsString(item) && item->valuestring[0]) {
+            if (strcmp(out->ap_ssid, item->valuestring) != 0) reboot = true;
+            safe_copy(out->ap_ssid, sizeof(out->ap_ssid), item->valuestring);
+        }
+        item = cJSON_GetObjectItem(wifi, "ap_pass");
+        if (cJSON_IsString(item)) {
+            if (strlen(item->valuestring) == 0 || strlen(item->valuestring) >= 8) {
+                if (strcmp(out->ap_pass, item->valuestring) != 0) reboot = true;
+                safe_copy(out->ap_pass, sizeof(out->ap_pass), item->valuestring);
+            } else {
+                cJSON_Delete(root);
+                snprintf(err_buf, err_len, "AP password must be empty (open) or at least 8 characters");
+                return false;
+            }
+        }
+        item = cJSON_GetObjectItem(wifi, "sta_ssid");
+        if (cJSON_IsString(item)) {
+            if (strcmp(out->sta_ssid, item->valuestring) != 0) reboot = true;
+            safe_copy(out->sta_ssid, sizeof(out->sta_ssid), item->valuestring);
+        }
+        item = cJSON_GetObjectItem(wifi, "sta_pass");
+        if (cJSON_IsString(item)) {
+            if (strcmp(out->sta_pass, item->valuestring) != 0) reboot = true;
+            safe_copy(out->sta_pass, sizeof(out->sta_pass), item->valuestring);
+        }
+    }
+
+    cJSON *mic = cJSON_GetObjectItem(root, "mic");
+    if (cJSON_IsObject(mic)) {
+        item = cJSON_GetObjectItem(mic, "bclk");
+        if (cJSON_IsNumber(item)) {
+            if (!config_store_is_safe_gpio(item->valueint)) {
+                cJSON_Delete(root);
+                snprintf(err_buf, err_len, "invalid mic BCLK GPIO");
+                return false;
+            }
+            if (out->mic_bclk != item->valueint) reboot = true;
+            out->mic_bclk = item->valueint;
+        }
+        item = cJSON_GetObjectItem(mic, "ws");
+        if (cJSON_IsNumber(item)) {
+            if (!config_store_is_safe_gpio(item->valueint)) {
+                cJSON_Delete(root);
+                snprintf(err_buf, err_len, "invalid mic WS GPIO");
+                return false;
+            }
+            if (out->mic_ws != item->valueint) reboot = true;
+            out->mic_ws = item->valueint;
+        }
+        item = cJSON_GetObjectItem(mic, "din");
+        if (cJSON_IsNumber(item)) {
+            if (!config_store_is_safe_gpio(item->valueint)) {
+                cJSON_Delete(root);
+                snprintf(err_buf, err_len, "invalid mic DIN GPIO");
+                return false;
+            }
+            if (out->mic_din != item->valueint) reboot = true;
+            out->mic_din = item->valueint;
+        }
+        item = cJSON_GetObjectItem(mic, "gain_pct");
+        if (cJSON_IsNumber(item)) {
+            int g = item->valueint;
+            if (g < 10) g = 10;
+            if (g > 500) g = 500;
+            out->mic_gain_pct = g;
+        }
+    }
+
+    cJSON *sr = cJSON_GetObjectItem(root, "sr");
+    if (cJSON_IsObject(sr)) {
+        item = cJSON_GetObjectItem(sr, "listen_timeout_ms");
+        if (cJSON_IsNumber(item)) {
+            int t = item->valueint;
+            if (t < 2000) t = 2000;
+            if (t > 20000) t = 20000;
+            out->listen_timeout_ms = t;
+        }
+        item = cJSON_GetObjectItem(sr, "min_prob");
+        if (cJSON_IsNumber(item)) {
+            float p = (float)item->valuedouble;
+            if (p < 0.05f) p = 0.05f;
+            if (p > 0.99f) p = 0.99f;
+            out->min_prob = p;
+        }
+        item = cJSON_GetObjectItem(sr, "continuous");
+        if (cJSON_IsBool(item)) {
+            out->continuous = cJSON_IsTrue(item);
+        }
+        item = cJSON_GetObjectItem(sr, "status_led_pin");
+        if (cJSON_IsNumber(item)) {
+            if (item->valueint == -1 || config_store_is_safe_gpio(item->valueint)) {
+                out->status_led_pin = item->valueint;
+            }
+        }
+        item = cJSON_GetObjectItem(sr, "status_led_type");
+        if (cJSON_IsString(item)) {
+            safe_copy(out->status_led_type, sizeof(out->status_led_type), item->valuestring);
+        }
+    }
+
+    cJSON *cmds = cJSON_GetObjectItem(root, "commands");
+    if (cJSON_IsArray(cmds)) {
+        int n = cJSON_GetArraySize(cmds);
+        if (n > VS_MAX_COMMANDS) n = VS_MAX_COMMANDS;
+        out->command_count = 0;
+
+        for (int i = 0; i < n; i++) {
+            cJSON *obj = cJSON_GetArrayItem(cmds, i);
+            if (!cJSON_IsObject(obj)) continue;
+
+            vs_command_t cmd;
+            memset(&cmd, 0, sizeof(cmd));
+
+            cJSON *id = cJSON_GetObjectItem(obj, "id");
+            cmd.id = (cJSON_IsNumber(id) && id->valueint > 0) ? id->valueint : (i + 1);
+
+            cJSON *phrase = cJSON_GetObjectItem(obj, "phrase");
+            if (!cJSON_IsString(phrase) || !config_store_sanitize_phrase(phrase->valuestring, cmd.phrase, sizeof(cmd.phrase))) {
+                cJSON_Delete(root);
+                snprintf(err_buf, err_len, "command #%d has invalid phrase (use English letters/spaces)", i + 1);
+                return false;
+            }
+
+            cJSON *en = cJSON_GetObjectItem(obj, "enabled");
+            cmd.enabled = cJSON_IsBool(en) ? cJSON_IsTrue(en) : true;
+
+            cJSON *act = cJSON_GetObjectItem(obj, "action");
+            if (!parse_action_obj(act, &cmd.action, err_buf, err_len)) {
+                cJSON_Delete(root);
+                return false;
+            }
+
+            // Ensure unique command id
+            for (int j = 0; j < out->command_count; j++) {
+                if (out->commands[j].id == cmd.id) {
+                    cmd.id = out->command_count + 100;
+                    break;
+                }
+            }
+
+            out->commands[out->command_count++] = cmd;
+        }
+    }
+
+    cJSON_Delete(root);
+    if (out_reboot) *out_reboot = reboot;
+    return true;
+}
+
+static esp_err_t save_to_nvs(const vs_config_t *c)
+{
+    cJSON *root = config_to_cjson(c);
+    char *json_str = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    if (!json_str) return ESP_ERR_NO_MEM;
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
+    if (err == ESP_OK) {
+        err = nvs_set_str(h, NVS_KEY, json_str);
+        if (err == ESP_OK) {
+            err = nvs_commit(h);
+        }
+        nvs_close(h);
+    }
+    free(json_str);
+    return err;
+}
+
+esp_err_t config_store_init(void)
+{
+    if (!s_mutex) {
+        s_mutex = xSemaphoreCreateMutex();
+    }
+
+    load_defaults(&s_cfg);
+
+    nvs_handle_t h;
+    esp_err_t err = nvs_open(NVS_NS, NVS_READONLY, &h);
+    if (err == ESP_OK) {
+        size_t len = 0;
+        if (nvs_get_str(h, NVS_KEY, NULL, &len) == ESP_OK && len > 2 && len < 16384) {
+            char *buf = (char *)malloc(len);
+            if (buf && nvs_get_str(h, NVS_KEY, buf, &len) == ESP_OK) {
+                vs_config_t *parsed = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+                char err_buf[128] = {0};
+                if (parsed && parse_config_json(buf, &s_cfg, parsed, NULL, err_buf, sizeof(err_buf))) {
+                    s_cfg = *parsed;
+                    ESP_LOGI(TAG, "Loaded config from NVS (%d commands)", s_cfg.command_count);
+                } else {
+                    ESP_LOGW(TAG, "Stored config invalid (%s), using defaults", err_buf);
+                }
+                free(parsed);
+            }
+            free(buf);
+        }
+        nvs_close(h);
+    } else {
+        ESP_LOGI(TAG, "No saved config found, initializing defaults (%d commands)", s_cfg.command_count);
+        save_to_nvs(&s_cfg);
+    }
+
+    return ESP_OK;
+}
+
+void config_store_get(vs_config_t *out_cfg)
+{
+    if (!out_cfg) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    *out_cfg = s_cfg;
+    xSemaphoreGive(s_mutex);
+}
+
+void config_store_get_status_led(int *out_pin, char *out_type, size_t out_type_len)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (out_pin) *out_pin = s_cfg.status_led_pin;
+    if (out_type && out_type_len > 0) {
+        safe_copy(out_type, out_type_len, s_cfg.status_led_type);
+    }
+    xSemaphoreGive(s_mutex);
+}
+
+char *config_store_get_json_alloc(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    cJSON *root = config_to_cjson(&s_cfg);
+    xSemaphoreGive(s_mutex);
+
+    char *out = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    return out;
+}
+
+esp_err_t config_store_save_from_json_str(const char *json_str, bool *out_reboot_required, char *err_buf, size_t err_buf_len)
+{
+    if (!json_str) return ESP_ERR_INVALID_ARG;
+    char local_err[128] = {0};
+    if (!err_buf || err_buf_len == 0) {
+        err_buf = local_err;
+        err_buf_len = sizeof(local_err);
+    }
+
+    vs_config_t *next_cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+    if (!next_cfg) {
+        snprintf(err_buf, err_buf_len, "out of memory");
+        return ESP_ERR_NO_MEM;
+    }
+
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    bool reboot = false;
+    bool ok = parse_config_json(json_str, &s_cfg, next_cfg, &reboot, err_buf, err_buf_len);
+    if (!ok) {
+        xSemaphoreGive(s_mutex);
+        free(next_cfg);
+        return ESP_ERR_INVALID_ARG;
+    }
+
+    esp_err_t err = save_to_nvs(next_cfg);
+    if (err == ESP_OK) {
+        s_cfg = *next_cfg;
+        if (out_reboot_required) *out_reboot_required = reboot;
+    } else {
+        snprintf(err_buf, err_buf_len, "NVS save failed: %s", esp_err_to_name(err));
+    }
+    xSemaphoreGive(s_mutex);
+    free(next_cfg);
+    return err;
+}
+
+esp_err_t config_store_reset(void)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    load_defaults(&s_cfg);
+    esp_err_t err = save_to_nvs(&s_cfg);
+    xSemaphoreGive(s_mutex);
+    return err;
+}

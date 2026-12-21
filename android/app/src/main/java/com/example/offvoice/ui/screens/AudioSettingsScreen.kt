@@ -1,0 +1,546 @@
+package com.example.offvoice.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.Refresh
+import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Warning
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import com.example.offvoice.data.model.MicConfig
+import com.example.offvoice.data.model.SrConfig
+import com.example.offvoice.ui.MainViewModel
+import com.example.offvoice.ui.components.PhosphorButton
+import com.example.offvoice.ui.components.PhosphorChip
+import com.example.offvoice.ui.theme.LocalCrtColors
+import kotlin.math.roundToInt
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun AudioSettingsScreen(
+    viewModel: MainViewModel,
+    modifier: Modifier = Modifier
+) {
+    val crt = LocalCrtColors.current
+    val configState by viewModel.editedConfig.collectAsState()
+    val configLoadVersion by viewModel.configLoadVersion.collectAsState()
+    val validationRes by viewModel.validationResult.collectAsState()
+    val isSaving by viewModel.isSaving.collectAsState()
+    val hasUnsaved by viewModel.hasUnsavedChanges.collectAsState()
+
+    var showRebootConfirm by remember { mutableStateOf(false) }
+    var showResetConfirm by remember { mutableStateOf(false) }
+
+    val currentConfig = configState
+    if (currentConfig == null) {
+        Column(
+            modifier = modifier
+                .fillMaxSize()
+                .padding(24.dp),
+            verticalArrangement = Arrangement.Center,
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(crt.surface, RoundedCornerShape(14.dp))
+                    .border(1.dp, crt.border, RoundedCornerShape(14.dp))
+                    .padding(20.dp),
+                contentAlignment = Alignment.Center
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Text(
+                        text = "CONFIG NOT LOADED",
+                        fontSize = 14.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = crt.accent
+                    )
+                    Text(
+                        text = "Connect to VoiceStudio-XXXX Wi-Fi or plug in USB OTG, then retry.",
+                        fontSize = 12.sp,
+                        color = crt.textSoft
+                    )
+                    PhosphorButton(
+                        text = "Retry Connection",
+                        icon = Icons.Default.Refresh,
+                        onClick = { viewModel.refreshConfig() },
+                        isPrimary = true
+                    )
+                }
+            }
+        }
+        return
+    }
+
+    var deviceName by remember(configLoadVersion) { mutableStateOf(currentConfig.deviceName) }
+    var bclkText by remember(configLoadVersion) { mutableStateOf(currentConfig.mic.bclk.toString()) }
+    var wsText by remember(configLoadVersion) { mutableStateOf(currentConfig.mic.ws.toString()) }
+    var dinText by remember(configLoadVersion) { mutableStateOf(currentConfig.mic.din.toString()) }
+    var gainPct by remember(configLoadVersion) { mutableIntStateOf(currentConfig.mic.gainPct) }
+
+    var listenTimeoutMs by remember(configLoadVersion) { mutableIntStateOf(currentConfig.sr.listenTimeoutMs) }
+    var minProb by remember(configLoadVersion) { mutableFloatStateOf(currentConfig.sr.minProb) }
+    var continuous by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.continuous) }
+
+    var statusLedPinText by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.statusLedPin.toString()) }
+    var statusLedType by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.statusLedType) }
+
+    var expandedLedDropdown by remember { mutableStateOf(false) }
+
+    val bclk = bclkText.toIntOrNull() ?: -1
+    val ws = wsText.toIntOrNull() ?: -1
+    val din = dinText.toIntOrNull() ?: -1
+    val statusLedPin = statusLedPinText.toIntOrNull() ?: -2
+
+    val updateCurrent = {
+        val latest = viewModel.editedConfig.value ?: currentConfig
+        val newMic = MicConfig(bclk = bclk, ws = ws, din = din, gainPct = gainPct)
+        val newSr = SrConfig(
+            listenTimeoutMs = listenTimeoutMs,
+            minProb = (minProb * 100).roundToInt() / 100f,
+            continuous = continuous,
+            statusLedPin = if (statusLedPin == -2) -1 else statusLedPin,
+            statusLedType = statusLedType
+        )
+        viewModel.updateConfig(
+            latest.copy(
+                deviceName = deviceName,
+                mic = newMic,
+                sr = newSr
+            )
+        )
+    }
+
+    Column(
+        modifier = modifier
+            .fillMaxSize()
+            .verticalScroll(rememberScrollState())
+            .padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        // Top Header with Save CTA
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Text(
+                text = "AUDIO & SPEECH RECOGNITION",
+                fontSize = 15.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = crt.accent
+            )
+
+            PhosphorButton(
+                text = when {
+                    isSaving -> "Saving..."
+                    hasUnsaved -> "Save*"
+                    else -> "Save Settings"
+                },
+                icon = Icons.Default.Save,
+                onClick = { viewModel.saveConfig() },
+                isPrimary = true,
+                enabled = !isSaving && validationRes.isValid
+            )
+        }
+
+        // Quick Tuning Tip Card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(crt.accent.copy(alpha = 0.08f), RoundedCornerShape(12.dp))
+                .border(1.dp, crt.accent.copy(alpha = 0.25f), RoundedCornerShape(12.dp))
+                .padding(12.dp)
+        ) {
+            Row(verticalAlignment = Alignment.Top) {
+                Icon(
+                    imageVector = Icons.Default.Info,
+                    contentDescription = null,
+                    tint = crt.accent,
+                    modifier = Modifier.size(20.dp)
+                )
+                Spacer(modifier = Modifier.width(10.dp))
+                Column {
+                    Text(
+                        text = "INMP441 MIC TUNING TIP",
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = crt.accent
+                    )
+                    Spacer(modifier = Modifier.height(2.dp))
+                    Text(
+                        text = "Set Gain to 200% for standard desk distance (15-30cm). MultiNet7 phoneme recognition performs significantly better when phrases have 3 or more words (e.g. 'turn on red light' vs 'light on').",
+                        fontSize = 12.sp,
+                        color = crt.textSoft
+                    )
+                }
+            }
+        }
+
+        // 1. Device & I2S Pinout Card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(crt.surface, RoundedCornerShape(14.dp))
+                .border(1.dp, crt.border, RoundedCornerShape(14.dp))
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "1. DEVICE & I2S PINOUT",
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = crt.text
+                )
+
+                OutlinedTextField(
+                    value = deviceName,
+                    onValueChange = {
+                        deviceName = it
+                        updateCurrent()
+                    },
+                    label = { Text("Device Name") },
+                    modifier = Modifier.fillMaxWidth(),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = crt.accent,
+                        unfocusedBorderColor = crt.border
+                    )
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = bclkText,
+                        onValueChange = {
+                            if (it.isEmpty() || it.all(Char::isDigit)) {
+                                bclkText = it.take(2)
+                                updateCurrent()
+                            }
+                        },
+                        label = { Text("BCLK GPIO") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        isError = bclk in 26..37 || bclk !in 0..48
+                    )
+                    OutlinedTextField(
+                        value = wsText,
+                        onValueChange = {
+                            if (it.isEmpty() || it.all(Char::isDigit)) {
+                                wsText = it.take(2)
+                                updateCurrent()
+                            }
+                        },
+                        label = { Text("WS GPIO") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        isError = ws in 26..37 || ws !in 0..48
+                    )
+                    OutlinedTextField(
+                        value = dinText,
+                        onValueChange = {
+                            if (it.isEmpty() || it.all(Char::isDigit)) {
+                                dinText = it.take(2)
+                                updateCurrent()
+                            }
+                        },
+                        label = { Text("DIN GPIO") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f),
+                        isError = din in 26..37 || din !in 0..48
+                    )
+                }
+            }
+        }
+
+        // 2. Audio & Recognition Tuning Card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(crt.surface, RoundedCornerShape(14.dp))
+                .border(1.dp, crt.border, RoundedCornerShape(14.dp))
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text(
+                    text = "2. AUDIO & RECOGNITION TUNING",
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = crt.text
+                )
+
+                // Mic Gain
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "MIC GAIN", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    PhosphorChip(text = "$gainPct%", color = crt.accent)
+                }
+                Slider(
+                    value = gainPct.toFloat(),
+                    onValueChange = {
+                        gainPct = it.toInt()
+                        updateCurrent()
+                    },
+                    valueRange = 10f..500f,
+                    colors = SliderDefaults.colors(thumbColor = crt.accent, activeTrackColor = crt.accent)
+                )
+
+                // Listen Timeout
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "LISTEN TIMEOUT", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    PhosphorChip(text = "${listenTimeoutMs}ms", color = crt.textSoft)
+                }
+                Slider(
+                    value = listenTimeoutMs.toFloat(),
+                    onValueChange = {
+                        listenTimeoutMs = it.toInt()
+                        updateCurrent()
+                    },
+                    valueRange = 2000f..20000f,
+                    colors = SliderDefaults.colors(thumbColor = crt.accent, activeTrackColor = crt.accent)
+                )
+
+                // Min Confidence Slider with Helper Badge
+                val roundedProb = (minProb * 100).roundToInt() / 100f
+                val confidenceBadgeText = when {
+                    roundedProb < 0.18f -> "$roundedProb (Sensitive)"
+                    roundedProb <= 0.25f -> "$roundedProb (Balanced)"
+                    else -> "$roundedProb (Strict)"
+                }
+                val confidenceBadgeColor = when {
+                    roundedProb < 0.18f -> crt.warning
+                    roundedProb <= 0.25f -> crt.accent
+                    else -> crt.textSoft
+                }
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(text = "MIN CONFIDENCE (MIN_PROB)", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    PhosphorChip(text = confidenceBadgeText, color = confidenceBadgeColor)
+                }
+                Slider(
+                    value = minProb,
+                    onValueChange = {
+                        minProb = it
+                        updateCurrent()
+                    },
+                    valueRange = 0.05f..0.99f,
+                    steps = 93,
+                    colors = SliderDefaults.colors(thumbColor = crt.accent, activeTrackColor = crt.accent)
+                )
+
+                // Continuous Listening Switch
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column {
+                        Text(text = "CONTINUOUS LISTENING MODE", fontSize = 13.sp, fontWeight = FontWeight.SemiBold, color = crt.text)
+                        Text(text = "Keep MultiNet active after commands without re-wake", fontSize = 11.sp, color = crt.muted)
+                    }
+                    Switch(
+                        checked = continuous,
+                        onCheckedChange = {
+                            continuous = it
+                            updateCurrent()
+                        },
+                        colors = SwitchDefaults.colors(
+                            checkedThumbColor = crt.accent,
+                            checkedTrackColor = crt.accent.copy(alpha = 0.3f)
+                        )
+                    )
+                }
+            }
+        }
+
+        // 3. Status Indicator Card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(crt.surface, RoundedCornerShape(14.dp))
+                .border(1.dp, crt.border, RoundedCornerShape(14.dp))
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "3. STATUS LED INDICATOR",
+                    fontSize = 13.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = crt.text
+                )
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(
+                        value = statusLedPinText,
+                        onValueChange = {
+                            if (it.isEmpty() || it == "-" || it.matches(Regex("^-?\\d{1,2}$"))) {
+                                statusLedPinText = it
+                                updateCurrent()
+                            }
+                        },
+                        label = { Text("LED GPIO (-1 off)") },
+                        singleLine = true,
+                        isError = statusLedPin != -1 && (statusLedPin in 26..37 || statusLedPin !in 0..48),
+                        modifier = Modifier.weight(1f)
+                    )
+
+                    ExposedDropdownMenuBox(
+                        expanded = expandedLedDropdown,
+                        onExpandedChange = { expandedLedDropdown = !expandedLedDropdown },
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        OutlinedTextField(
+                            value = statusLedType.uppercase(),
+                            onValueChange = {},
+                            readOnly = true,
+                            singleLine = true,
+                            label = { Text("LED Type") },
+                            trailingIcon = {
+                                ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedLedDropdown)
+                            },
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth()
+                        )
+                        ExposedDropdownMenu(
+                            expanded = expandedLedDropdown,
+                            onDismissRequest = { expandedLedDropdown = false },
+                            containerColor = crt.surface2
+                        ) {
+                            listOf("ws2812", "gpio", "none").forEach { type ->
+                                val isSelected = type == statusLedType
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = type.uppercase(),
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (isSelected) crt.accent else crt.text
+                                        )
+                                    },
+                                    onClick = {
+                                        statusLedType = type
+                                        expandedLedDropdown = false
+                                        updateCurrent()
+                                    },
+                                    contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Maintenance Actions
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(12.dp),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            PhosphorButton(
+                text = "Reboot ESP32",
+                icon = Icons.Default.Refresh,
+                onClick = { showRebootConfirm = true },
+                modifier = Modifier.weight(1f)
+            )
+            PhosphorButton(
+                text = "Factory Reset",
+                icon = Icons.Default.Warning,
+                onClick = { showResetConfirm = true },
+                danger = true,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(top = 8.dp, bottom = 32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = "CREATED BY ABHISHEK",
+                fontSize = 11.sp,
+                fontFamily = FontFamily.Monospace,
+                fontWeight = FontWeight.Bold,
+                color = crt.accent.copy(alpha = 0.7f)
+            )
+        }
+    }
+
+    // Reboot Dialog
+    if (showRebootConfirm) {
+        AlertDialog(
+            onDismissRequest = { showRebootConfirm = false },
+            containerColor = crt.surface,
+            title = { Text("REBOOT ESP32-S3?", fontFamily = FontFamily.Monospace, color = crt.accent) },
+            text = { Text("The device will restart. SoftAP or serial session will briefly disconnect.", color = crt.textSoft) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showRebootConfirm = false
+                    viewModel.rebootDevice()
+                }) {
+                    Text("REBOOT NOW", fontFamily = FontFamily.Monospace, color = crt.accent)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showRebootConfirm = false }) {
+                    Text("CANCEL", fontFamily = FontFamily.Monospace, color = crt.muted)
+                }
+            }
+        )
+    }
+
+    // Reset Dialog
+    if (showResetConfirm) {
+        AlertDialog(
+            onDismissRequest = { showResetConfirm = false },
+            containerColor = crt.surface,
+            title = { Text("FACTORY RESET CONFIG?", fontFamily = FontFamily.Monospace, color = crt.danger) },
+            text = { Text("This will restore default commands and settings on the ESP32-S3.", color = crt.textSoft) },
+            confirmButton = {
+                TextButton(onClick = {
+                    showResetConfirm = false
+                    viewModel.resetConfig()
+                }) {
+                    Text("RESET DEFAULTS", fontFamily = FontFamily.Monospace, color = crt.danger)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showResetConfirm = false }) {
+                    Text("CANCEL", fontFamily = FontFamily.Monospace, color = crt.muted)
+                }
+            }
+        )
+    }
+}

@@ -1,0 +1,224 @@
+#include "web_server.h"
+
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include "esp_http_server.h"
+#include "esp_log.h"
+#include "esp_system.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/task.h"
+#include "cJSON.h"
+
+#include "config_store.h"
+#include "action_engine.h"
+#include "sr_engine.h"
+#include "mic_i2s.h"
+#include "web_ui_html.h"
+
+static const char *TAG = "WEB_SRV";
+static httpd_handle_t s_server = NULL;
+
+static void set_cors(httpd_req_t *req)
+{
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, OPTIONS");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
+}
+
+static esp_err_t options_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_send(req, NULL, 0);
+    return ESP_OK;
+}
+
+static char *read_req_body_alloc(httpd_req_t *req, size_t max_len)
+{
+    if (req->content_len <= 0 || (size_t)req->content_len > max_len) {
+        return NULL;
+    }
+    char *buf = (char *)malloc((size_t)req->content_len + 1);
+    if (!buf) return NULL;
+    size_t got = 0;
+    while (got < (size_t)req->content_len) {
+        int r = httpd_req_recv(req, buf + got, (size_t)req->content_len - got);
+        if (r <= 0) {
+            if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+            free(buf);
+            return NULL;
+        }
+        got += (size_t)r;
+    }
+    buf[got] = '\0';
+    return buf;
+}
+
+static esp_err_t index_handler(httpd_req_t *req)
+{
+    httpd_resp_set_type(req, "text/html; charset=utf-8");
+    return httpd_resp_send(req, WEB_UI_HTML, HTTPD_RESP_USE_STRLEN);
+}
+
+static esp_err_t status_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    char *s = sr_engine_get_status_json_alloc();
+    if (!s) return httpd_resp_send_500(req);
+    esp_err_t ret = httpd_resp_sendstr(req, s);
+    free(s);
+    return ret;
+}
+
+static esp_err_t events_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    char *s = sr_engine_get_events_json_alloc();
+    if (!s) return httpd_resp_send_500(req);
+    esp_err_t ret = httpd_resp_sendstr(req, s);
+    free(s);
+    return ret;
+}
+
+static esp_err_t get_config_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    char *s = config_store_get_json_alloc();
+    if (!s) return httpd_resp_send_500(req);
+    esp_err_t ret = httpd_resp_sendstr(req, s);
+    free(s);
+    return ret;
+}
+
+static esp_err_t post_config_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+
+    char *body = read_req_body_alloc(req, 16384);
+    if (!body) {
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"invalid or empty request body\"}");
+    }
+
+    bool reboot = false;
+    char err_buf[128] = {0};
+    esp_err_t err = config_store_save_from_json_str(body, &reboot, err_buf, sizeof(err_buf));
+    free(body);
+
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "ok", err == ESP_OK);
+    cJSON_AddBoolToObject(resp, "reboot_required", reboot);
+    if (err != ESP_OK) {
+        cJSON_AddStringToObject(resp, "error", err_buf[0] ? err_buf : esp_err_to_name(err));
+    } else {
+        sr_engine_request_reload();
+    }
+    char *out = cJSON_PrintUnformatted(resp);
+    cJSON_Delete(resp);
+    esp_err_t ret = httpd_resp_sendstr(req, out ? out : "{\"ok\":false}");
+    free(out);
+    return ret;
+}
+
+static esp_err_t post_test_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+
+    char *body = read_req_body_alloc(req, 2048);
+    if (!body) {
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"invalid body\"}");
+    }
+
+    char err_buf[128] = {0};
+    esp_err_t err = action_engine_test_json(body, err_buf, sizeof(err_buf));
+    free(body);
+
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "ok", err == ESP_OK);
+    if (err != ESP_OK) cJSON_AddStringToObject(resp, "error", err_buf);
+    char *out = cJSON_PrintUnformatted(resp);
+    cJSON_Delete(resp);
+    esp_err_t ret = httpd_resp_sendstr(req, out ? out : "{\"ok\":false}");
+    free(out);
+    return ret;
+}
+
+static esp_err_t mic_test_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    char *s = mic_i2s_run_test_json_alloc();
+    if (!s) return httpd_resp_send_500(req);
+    esp_err_t ret = httpd_resp_sendstr(req, s);
+    free(s);
+    return ret;
+}
+
+static esp_err_t post_reset_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    esp_err_t err = config_store_reset();
+    if (err == ESP_OK) sr_engine_request_reload();
+    return httpd_resp_sendstr(req, err == ESP_OK ? "{\"ok\":true}" : "{\"ok\":false}");
+}
+
+static void reboot_task(void *arg)
+{
+    (void)arg;
+    vTaskDelay(pdMS_TO_TICKS(400));
+    esp_restart();
+}
+
+static esp_err_t post_reboot_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"ok\":true,\"rebooting\":true}");
+    xTaskCreate(reboot_task, "vs_reboot", 2048, NULL, 2, NULL);
+    return ESP_OK;
+}
+
+esp_err_t web_server_start(void)
+{
+    httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
+    cfg.max_uri_handlers = 16;
+    cfg.lru_purge_enable = true;
+    cfg.keep_alive_enable = true;
+    cfg.keep_alive_idle = 10;
+    cfg.keep_alive_interval = 3;
+    cfg.keep_alive_count = 3;
+    cfg.task_priority = 6;
+    cfg.recv_wait_timeout = 5;
+    cfg.send_wait_timeout = 5;
+    cfg.stack_size = 8192;
+
+    if (httpd_start(&s_server, &cfg) != ESP_OK) {
+        ESP_LOGE(TAG, "Failed to start HTTP server");
+        return ESP_FAIL;
+    }
+
+    const httpd_uri_t uris[] = {
+        { "/",           HTTP_GET,     index_handler,       NULL },
+        { "/api/status",   HTTP_GET,     status_handler,      NULL },
+        { "/api/events",   HTTP_GET,     events_handler,      NULL },
+        { "/api/mic_test", HTTP_GET,     mic_test_handler,    NULL },
+        { "/api/config",   HTTP_GET,     get_config_handler,  NULL },
+        { "/api/config", HTTP_POST,    post_config_handler, NULL },
+        { "/api/test",   HTTP_POST,    post_test_handler,   NULL },
+        { "/api/reset",  HTTP_POST,    post_reset_handler,  NULL },
+        { "/api/reboot", HTTP_POST,    post_reboot_handler, NULL },
+        { "/api/*",      HTTP_OPTIONS, options_handler,     NULL },
+    };
+
+    for (size_t i = 0; i < sizeof(uris) / sizeof(uris[0]); i++) {
+        httpd_register_uri_handler(s_server, &uris[i]);
+    }
+
+    ESP_LOGI(TAG, "HTTP Web Studio started on port %d", cfg.server_port);
+    return ESP_OK;
+}

@@ -1,0 +1,539 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="green">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>OffVoice — ESP32-S3 Offline Voice Flasher &amp; Configurator</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./src/styles.css" />
+</head>
+<body>
+  <div class="crt-ambient" aria-hidden="true"></div>
+
+  <div class="app-shell">
+    <!-- LEFT SIDEBAR RAIL -->
+    <aside class="sidebar">
+      <div class="sb-brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/>
+            <path d="M19 10v2a7 7 0 0 1-14 0v-2"/>
+            <line x1="12" x2="12" y1="19" y2="22"/>
+          </svg>
+        </div>
+        <div class="sb-brand-text">
+          <div class="sb-title">OffVoice</div>
+          <div class="sb-sub mono">ESP32-S3 &middot; v1.0</div>
+        </div>
+      </div>
+
+      <div class="sb-section-label mono">WORKSPACE</div>
+      <nav class="tabs" role="tablist" aria-label="Studio navigation">
+        <button class="tab active" data-tab="flash" data-title="Flash Firmware" data-desc="Direct Web Serial deployment for ESP32-S3 (16MB Flash / 8MB PSRAM)" role="tab">
+          <svg class="nav-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/>
+          </svg>
+          <span>Flash Firmware</span>
+          <span class="nav-idx mono">01</span>
+        </button>
+
+        <button class="tab" data-tab="config" data-title="Command Studio" data-desc="Configure offline voice commands, tune mic gain &amp; test hardware pins live" role="tab">
+          <svg class="nav-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/>
+          </svg>
+          <span>Command Studio</span>
+          <span class="nav-idx mono">02</span>
+        </button>
+
+        <button class="tab" data-tab="wifi" data-title="Wi-Fi Console" data-desc="Access the built-in offline dashboard hosted by your ESP32-S3" role="tab">
+          <svg class="nav-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.859a10 10 0 0 1 14 0"/><path d="M8.5 16.429a5 5 0 0 1 7 0"/>
+          </svg>
+          <span>Wi-Fi Console</span>
+          <span class="nav-idx mono">03</span>
+        </button>
+
+        <button class="tab" data-tab="wiring" data-title="Wiring Guide" data-desc="Default INMP441 I2S microphone &amp; peripheral GPIO pinout reference" role="tab">
+          <svg class="nav-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>
+          </svg>
+          <span>Wiring Guide</span>
+          <span class="nav-idx mono">04</span>
+        </button>
+
+        <button class="tab" data-tab="contact" data-title="Contact &amp; About" data-desc="Project credits and developer details &mdash; Created by Abhishek" role="tab">
+          <svg class="nav-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
+          </svg>
+          <span>Contact</span>
+          <span class="nav-idx mono">05</span>
+        </button>
+      </nav>
+
+      <div class="sb-footer">
+        <div class="sb-spec-card">
+          <div class="spec-head mono">
+            <span>RUNTIME</span>
+            <span class="spec-badge">OFFLINE</span>
+          </div>
+          <div class="spec-grid mono">
+            <div><span class="sk">ENGINE</span><span class="sv">ESP-SR v2</span></div>
+            <div><span class="sk">WAKE</span><span class="sv">wn9_hiesp</span></div>
+            <div><span class="sk">MODEL</span><span class="sv">mn7_en</span></div>
+            <div><span class="sk">TARGET</span><span class="sv">ESP32-S3</span></div>
+          </div>
+        </div>
+
+        <a class="sb-apk-btn mono" href="./downloads/OffVoice-v1.0.apk" download="OffVoice-v1.0.apk">
+          <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+          <span>DOWNLOAD APK</span>
+          <span class="sb-apk-size">20 MB</span>
+        </a>
+
+        <div class="sb-theme-box">
+          <div class="sb-theme-label mono">PHOSPHOR</div>
+          <div class="theme-switcher" role="group" aria-label="CRT phosphor theme">
+            <button class="theme-btn active" data-theme-set="green" title="Phosphor Green">
+              <span class="swatch swatch-green"></span>GRN
+            </button>
+            <button class="theme-btn" data-theme-set="amber" title="Warm Amber">
+              <span class="swatch swatch-amber"></span>AMB
+            </button>
+            <button class="theme-btn" data-theme-set="ice" title="Ice Cyan">
+              <span class="swatch swatch-ice"></span>ICE
+            </button>
+          </div>
+        </div>
+        <div class="sb-credit mono">CREATED BY <b>ABHISHEK</b></div>
+      </div>
+    </aside>
+
+    <!-- MAIN WORKSPACE -->
+    <div class="workspace">
+      <header class="ws-header">
+        <div class="ws-head-copy">
+          <h1 id="wsTitle">Flash Firmware</h1>
+          <p id="wsDesc" class="ws-desc">Direct Web Serial deployment for ESP32-S3 (16MB Flash / 8MB PSRAM)</p>
+        </div>
+        <div class="status-pills">
+          <span id="browserPill" class="pill mono">Web Serial</span>
+          <span id="usbPill" class="pill mono">USB: Disconnected</span>
+        </div>
+      </header>
+
+      <div class="ws-body">
+        <!-- TAB 1: USB FLASHER -->
+        <main id="tab-flash" class="panel active">
+          <div class="flash-layout">
+            <div class="flash-left">
+              <div class="block-head">
+                <div>
+                  <span class="eyebrow mono">SELECT BUILD</span>
+                  <h2>Firmware Images</h2>
+                </div>
+                <select id="baudSelect" class="input-sm">
+                  <option value="115200" selected>115200 baud (Native USB)</option>
+                  <option value="460800">460800 baud (UART)</option>
+                  <option value="921600">921600 baud (Fast UART)</option>
+                </select>
+              </div>
+
+              <div id="firmwareCards" class="fw-grid">
+                <!-- Populated from ./firmware/manifest.json -->
+              </div>
+
+              <div class="surface-card">
+                <div class="card-title-row">
+                  <span class="card-label mono">DEPLOYMENT OPTIONS</span>
+                  <span class="badge-subtle mono">0x0 / MANIFEST</span>
+                </div>
+
+                <label class="checkbox-label">
+                  <input type="checkbox" id="eraseFlash" />
+                  <span>Erase entire flash before writing <em class="muted-inline">(recommended for first-time setup)</em></span>
+                </label>
+
+                <div class="flash-actions">
+                  <button id="btnFlash" class="btn primary btn-lg">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2"/></svg>
+                    Connect &amp; Flash via USB
+                  </button>
+                  <button id="btnUploadMerged" class="btn ghost btn-lg">
+                    <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="17 8 12 3 7 8"/><line x1="12" x2="12" y1="3" y2="15"/></svg>
+                    Flash Custom .bin
+                  </button>
+                  <input id="customBinInput" type="file" accept=".bin" hidden />
+                </div>
+
+                <div class="progress-wrap">
+                  <div class="progress-meta">
+                    <span id="flashStage">Ready to connect</span>
+                    <span id="flashPct" class="mono accent-text">0%</span>
+                  </div>
+                  <div class="progress-bar"><div id="flashFill"></div></div>
+                </div>
+              </div>
+
+              <div class="tips-strip">
+                <span class="tip-badge mono">BOOT TIP</span>
+                <span>If ESP32-S3 does not enter download mode automatically: hold <code>BOOT</code>, tap <code>RST</code>, then release <code>BOOT</code>.</span>
+              </div>
+            </div>
+
+            <div class="flash-right">
+              <div class="terminal-card">
+                <div class="terminal-bar">
+                  <div class="term-left">
+                    <span class="term-dot"></span>
+                    <span class="term-title mono">FLASH CONSOLE</span>
+                  </div>
+                  <span class="term-state mono">WEB SERIAL</span>
+                </div>
+                <pre id="flashLog" class="console console-tall">Select a firmware build and click "Connect &amp; Flash via USB".
+Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <!-- TAB 2: USB SERIAL CONFIGURATOR -->
+        <main id="tab-config" class="panel">
+          <div class="action-bar">
+            <div class="action-bar-info">
+              <span class="eyebrow mono">LIVE USB SESSION</span>
+              <span class="action-hint">Edit voice commands, tune audio gain, and trigger GPIO tests with zero Wi-Fi setup.</span>
+            </div>
+            <div class="inline-actions">
+              <button id="btnUsbConnect" class="btn primary">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+                Connect USB Device
+              </button>
+              <button id="btnUsbDisconnect" class="btn danger hidden">Disconnect</button>
+              <button id="btnUsbSave" class="btn success" disabled>
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5"/></svg>
+                Save &amp; Apply Live
+              </button>
+            </div>
+          </div>
+
+          <div class="stats-row">
+            <div class="stat-box">
+              <div class="stat-top"><span class="k mono">Wake Word</span></div>
+              <div class="v mono" id="uWn">-</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-top"><span class="k mono">Active Commands</span></div>
+              <div class="v mono" id="uCmds">-</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-top"><span class="k mono">Last Match</span></div>
+              <div class="v mono" id="uLast">-</div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-top"><span class="k mono">Mic RMS Level</span></div>
+              <div class="v mono" id="uRms">0</div>
+              <div class="mini-meter"><div id="uRmsFill"></div></div>
+            </div>
+            <div class="stat-box">
+              <div class="stat-top"><span class="k mono">Network</span></div>
+              <div class="v mono" id="uIp">-</div>
+            </div>
+          </div>
+
+          <div class="surface-card mic-card">
+            <div class="row-between mic-head">
+              <div>
+                <div class="card-label mono">LIVE SIGNAL ANALYZER</div>
+                <div class="card-subtext">Real-time INMP441 I2S microphone RMS envelope</div>
+              </div>
+              <div class="inline-actions">
+                <span id="micPeakLabel" class="metric-chip mono">Peak: 0</span>
+                <span id="micLiveLabel" class="metric-chip mono accent-chip">RMS: 0</span>
+                <button id="btnUsbMicTest" class="btn ghost btn-sm" disabled>
+                  <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/></svg>
+                  Run Mic Test
+                </button>
+              </div>
+            </div>
+            <canvas id="micGraph" width="1020" height="120" class="mic-canvas"></canvas>
+            <div id="micDiagBox" class="mic-diag hidden"></div>
+          </div>
+
+          <div class="surface-card commands-card">
+            <div class="row-between commands-head">
+              <div>
+                <div class="card-label mono">CUSTOM VOICE COMMANDS</div>
+                <div class="card-subtext">English phrases compiled on-device via flite_g2p &amp; MultiNet7 (max 32)</div>
+              </div>
+              <div class="inline-actions">
+                <button id="btnUsbAddCmd" class="btn primary btn-sm" disabled>+ Add Command</button>
+                <button id="btnUsbReload" class="btn ghost btn-sm" disabled>Reload</button>
+                <button id="btnUsbReset" class="btn danger btn-sm" disabled>Factory Reset</button>
+              </div>
+            </div>
+
+            <div id="uErrBanner" class="err-banner hidden"></div>
+
+            <div class="cmd-header-row mono">
+              <span>#</span>
+              <span>PHRASE</span>
+              <span>ACTION</span>
+              <span>PARAMETERS</span>
+              <span class="align-right">CONTROLS</span>
+            </div>
+
+            <div id="usbCmdList" class="cmd-list">
+              <div class="empty-state">
+                <svg width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22v-5"/><path d="M9 8V2"/><path d="M15 8V2"/><path d="M18 8v5a4 4 0 0 1-4 4h-4a4 4 0 0 1-4-4V8Z"/></svg>
+                <p>No active USB session. Click <b>Connect USB Device</b> above to load commands and live events.</p>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="surface-card">
+              <div class="card-title-row">
+                <span class="card-label mono">MIC &amp; DETECTION SETTINGS</span>
+                <span class="badge-subtle mono">NVS</span>
+              </div>
+
+              <div class="field-group-title mono">DEVICE &amp; I2S PINOUT</div>
+              <div class="fields-grid">
+                <div class="span-2"><label>Device Name</label><input id="u_dev" placeholder="OffVoice S3" /></div>
+                <div><label>BCLK GPIO</label><input id="u_bclk" type="number" min="0" max="48" /></div>
+                <div><label>WS (LRC) GPIO</label><input id="u_ws" type="number" min="0" max="48" /></div>
+                <div><label>DIN (DOUT) GPIO</label><input id="u_din" type="number" min="0" max="48" /></div>
+              </div>
+
+              <div class="field-group-title mono">AUDIO &amp; RECOGNITION</div>
+              <div class="fields-grid">
+                <div><label>Mic Gain (%)</label><input id="u_gain" type="number" min="10" max="500" /></div>
+                <div><label>Timeout (ms)</label><input id="u_timeout" type="number" min="2000" max="20000" /></div>
+                <div><label>Min Confidence</label><input id="u_prob" type="number" step="0.01" min="0.05" max="0.99" /></div>
+                <div>
+                  <label>Continuous Mode</label>
+                  <select id="u_cont"><option value="true">Enabled</option><option value="false">Single Command</option></select>
+                </div>
+              </div>
+
+              <div class="field-group-title mono">STATUS INDICATOR</div>
+              <div class="fields-grid">
+                <div><label>Status LED GPIO</label><input id="u_sled" type="number" min="-1" max="48" /></div>
+                <div>
+                  <label>Status LED Type</label>
+                  <select id="u_stype">
+                    <option value="ws2812">WS2812 RGB</option>
+                    <option value="gpio">Normal GPIO LED</option>
+                    <option value="none">Disabled</option>
+                  </select>
+                </div>
+              </div>
+            </div>
+
+            <div class="surface-card flex-col">
+              <div class="card-title-row">
+                <span class="card-label mono">WI-FI &amp; SERIAL MONITOR</span>
+                <button id="btnUsbReboot" class="btn ghost btn-xs" disabled>Reboot Device</button>
+              </div>
+
+              <div class="fields-grid" style="margin-bottom:14px">
+                <div><label>AP Hotspot SSID</label><input id="u_ap_ssid" /></div>
+                <div><label>AP Password</label><input id="u_ap_pass" /></div>
+                <div><label>Home Wi-Fi SSID</label><input id="u_sta_ssid" placeholder="Optional" /></div>
+                <div><label>Home Wi-Fi Password</label><input id="u_sta_pass" type="password" /></div>
+              </div>
+
+              <div class="terminal-card term-grow">
+                <div class="terminal-bar">
+                  <div class="term-left">
+                    <span class="term-dot"></span>
+                    <span class="term-title mono">SERIAL STREAM</span>
+                  </div>
+                  <span class="term-state mono">115200 BAUD</span>
+                </div>
+                <pre id="usbLog" class="console console-sm">Waiting for USB serial connection...</pre>
+              </div>
+            </div>
+          </div>
+        </main>
+
+        <!-- TAB 3: WI-FI STUDIO -->
+        <main id="tab-wifi" class="panel">
+          <div class="grid-2">
+            <div class="surface-card">
+              <div class="card-title-row">
+                <span class="card-label mono">OPTION A &middot; SOFTAP HOTSPOT</span>
+                <span class="badge-subtle mono">OFFLINE</span>
+              </div>
+              <p class="card-subtext" style="margin-bottom:16px">Connect directly to your ESP32-S3's own Wi-Fi network without a router.</p>
+              <ol class="steps-list">
+                <li><span class="step-num mono">1</span><span>Power on your flashed ESP32-S3 board.</span></li>
+                <li><span class="step-num mono">2</span><span>Join Wi-Fi network <code>VoiceStudio-XXXX</code>.</span></li>
+                <li><span class="step-num mono">3</span><span>Enter password <code>voicestudio</code>.</span></li>
+                <li><span class="step-num mono">4</span><span>Open <a href="http://192.168.4.1" target="_blank" rel="noreferrer"><code>http://192.168.4.1</code></a> in your browser.</span></li>
+              </ol>
+              <a class="btn primary link-btn" href="http://192.168.4.1" target="_blank" rel="noreferrer">Open http://192.168.4.1 &rarr;</a>
+            </div>
+
+            <div class="surface-card">
+              <div class="card-title-row">
+                <span class="card-label mono">OPTION B &middot; HOME LAN</span>
+                <span class="badge-subtle mono">STA MODE</span>
+              </div>
+              <p class="card-subtext" style="margin-bottom:16px">If you saved your router credentials in Command Studio, enter the board's IP printed in the serial log.</p>
+              <label for="lanIpInput">ESP32-S3 Local IP Address</label>
+              <div class="inline-actions nowrap" style="margin-top:4px">
+                <input id="lanIpInput" placeholder="e.g. 192.168.1.45" />
+                <button id="btnOpenLan" class="btn primary">Launch</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="surface-card apk-banner">
+            <div class="apk-info">
+              <span class="eyebrow mono">ANDROID COMPANION APP</span>
+              <h2 style="margin-top:2px">OffVoice for Android</h2>
+              <p class="card-subtext" style="margin-top:4px">Control voice commands, tune mic gain, run diagnostics, and view live logs over Wi-Fi or USB OTG directly from your phone.</p>
+              <div class="apk-meta mono">
+                <span class="pin-chip mono">v1.0 Debug APK</span>
+                <span class="pin-chip mono">20 MB</span>
+                <span class="pin-chip mono">Android 8.0+</span>
+              </div>
+            </div>
+            <a class="btn primary btn-lg" href="./downloads/OffVoice-v1.0.apk" download="OffVoice-v1.0.apk">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
+              Download APK
+            </a>
+          </div>
+        </main>
+
+        <!-- TAB 4: WIRING GUIDE -->
+        <main id="tab-wiring" class="panel">
+          <div class="surface-card table-card">
+            <div class="card-title-row table-pad">
+              <div>
+                <span class="card-label mono">DEFAULT PINOUT MATRIX</span>
+                <div class="card-subtext">ESP32-S3 DevKitC-1 (16MB Flash, 8MB OPI PSRAM) + INMP441 I2S Mic</div>
+              </div>
+              <span class="badge-subtle mono">16 kHz / 32-BIT MONO</span>
+            </div>
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr><th>Peripheral</th><th>Module Pin</th><th>ESP32-S3 Pin</th><th>Notes</th></tr>
+                </thead>
+                <tbody>
+                  <tr><td>INMP441 Mic</td><td class="mono">VDD / GND</td><td><span class="pin-chip mono">3V3</span> <span class="pin-chip mono">GND</span></td><td>Use 3.3V only</td></tr>
+                  <tr><td>INMP441 Mic</td><td class="mono">L/R</td><td><span class="pin-chip mono">GND</span></td><td>Left channel (mono)</td></tr>
+                  <tr><td>INMP441 Mic</td><td class="mono">SCK (BCLK)</td><td><span class="pin-chip pin-hi mono">GPIO 4</span></td><td>Configurable in Command Studio</td></tr>
+                  <tr><td>INMP441 Mic</td><td class="mono">WS (LRC)</td><td><span class="pin-chip pin-hi mono">GPIO 5</span></td><td>Configurable in Command Studio</td></tr>
+                  <tr><td>INMP441 Mic</td><td class="mono">SD (DOUT)</td><td><span class="pin-chip pin-hi mono">GPIO 6</span></td><td>Configurable in Command Studio</td></tr>
+                  <tr><td>LED / Relay #1</td><td>Signal</td><td><span class="pin-chip mono">GPIO 2</span></td><td>"turn on/off/toggle the light"</td></tr>
+                  <tr><td>Fan / Relay #2</td><td>Signal</td><td><span class="pin-chip mono">GPIO 15</span></td><td>"turn on/off fan"</td></tr>
+                  <tr><td>Servo Motor</td><td>PWM</td><td><span class="pin-chip mono">GPIO 14</span></td><td>"open the door" (120&deg;) / "close the door" (0&deg;)</td></tr>
+                  <tr><td>Buzzer</td><td>+ Signal</td><td><span class="pin-chip mono">GPIO 16</span></td><td>"play a beep" (2 kHz tone)</td></tr>
+                  <tr><td>WS2812 RGB LED</td><td>DIN</td><td><span class="pin-chip mono">GPIO 48</span></td><td>Onboard RGB ("turn on red/green/blue", "all lights off")</td></tr>
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+          <div class="warn-banner">
+            <span class="tip-badge warn mono">RESERVED</span>
+            <span>Avoid GPIOs <b>26&ndash;37</b> &mdash; they are reserved internally for SPI Flash and Octal PSRAM on ESP32-S3.</span>
+          </div>
+        </main>
+
+        <!-- TAB 5: CONTACT -->
+        <main id="tab-contact" class="panel">
+          <div class="contact-hero surface-card">
+            <div class="contact-avatar mono" aria-hidden="true">AB</div>
+            <div class="contact-identity">
+              <span class="eyebrow mono">DEVELOPER &amp; CREATOR</span>
+              <h2 class="contact-name">Abhishek</h2>
+              <p class="contact-bio">Creator of <b>OffVoice (ESP32-S3)</b> &mdash; 100% offline speech recognition flasher, live USB/Wi-Fi configurator, and companion Android app.</p>
+              <div class="contact-badges">
+                <span class="pin-chip pin-hi mono">CREATED BY ABHISHEK</span>
+                <span class="pin-chip mono">ESP32-S3</span>
+                <span class="pin-chip mono">ESP-SR</span>
+                <span class="pin-chip mono">ANDROID</span>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2" style="margin-top:16px">
+            <div class="surface-card">
+              <div class="card-title-row">
+                <span class="card-label mono">CONTACT DETAILS</span>
+                <span class="badge-subtle mono">DIRECT</span>
+              </div>
+              <div class="contact-list">
+                <div class="contact-row">
+                  <span class="contact-k mono">NAME</span>
+                  <span class="contact-v">Abhishek</span>
+                </div>
+                <div class="contact-row">
+                  <span class="contact-k mono">EMAIL</span>
+                  <span class="contact-v"><a href="mailto:iam.abhishekkumar.dev@gmail.com">iam.abhishekkumar.dev@gmail.com</a></span>
+                </div>
+                <div class="contact-row">
+                  <span class="contact-k mono">PHONE</span>
+                  <span class="contact-v mono"><a href="tel:+916205279858">+91 6205279858</a></span>
+                </div>
+                <div class="contact-row">
+                  <span class="contact-k mono">WHATSAPP</span>
+                  <span class="contact-v mono"><a href="https://wa.me/916205279858" target="_blank" rel="noreferrer">Chat on WhatsApp &rarr;</a></span>
+                </div>
+              </div>
+              <div class="inline-actions" style="margin-top:14px">
+                <a class="btn primary btn-sm" href="mailto:iam.abhishekkumar.dev@gmail.com">Send Email</a>
+                <a class="btn ghost btn-sm" href="https://wa.me/916205279858" target="_blank" rel="noreferrer">WhatsApp</a>
+              </div>
+            </div>
+
+            <div class="surface-card">
+              <div class="card-title-row">
+                <span class="card-label mono">ABOUT PROJECT</span>
+                <span class="badge-subtle mono">v1.0.0</span>
+              </div>
+              <div class="contact-list">
+                <div class="contact-row">
+                  <span class="contact-k mono">PROJECT</span>
+                  <span class="contact-v">OffVoice</span>
+                </div>
+                <div class="contact-row">
+                  <span class="contact-k mono">SPEECH</span>
+                  <span class="contact-v mono">WakeNet9 + MultiNet7</span>
+                </div>
+                <div class="contact-row">
+                  <span class="contact-k mono">MODE</span>
+                  <span class="contact-v">100% Offline (No Cloud)</span>
+                </div>
+                <div class="contact-row">
+                  <span class="contact-k mono">PLATFORMS</span>
+                  <span class="contact-v">Web Flasher, Wi-Fi UI, Android</span>
+                </div>
+                <div class="contact-row">
+                  <span class="contact-k mono">AUTHOR</span>
+                  <span class="contact-v accent-text">Created by Abhishek</span>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="contact-footer mono">
+            <span>OffVoice</span>
+            <span>&middot;</span>
+            <span>Created by <b>Abhishek</b></span>
+          </div>
+        </main>
+      </div>
+    </div>
+  </div>
+
+  <div id="toast" class="toast"></div>
+  <script type="module" src="./src/app.js"></script>
+</body>
+</html>

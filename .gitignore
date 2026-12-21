@@ -1,0 +1,28 @@
+# ESP-IDF build artifacts & large downloaded components
+firmware/build/
+firmware/components/
+firmware/sdkconfig
+firmware/sdkconfig.old
+firmware/dependencies.lock
+firmware/managed_components/
+
+# Android Studio / Gradle local artifacts
+android/.gradle/
+android/.idea/
+android/.kotlin/
+android/build/
+android/app/build/
+android/local.properties
+android/*.iml
+android/**/*.iml
+android/captures/
+android/.cxx/
+
+# OS / editor clutter
+.DS_Store
+Thumbs.db
+*.log
+*.swp
+*.swo
+__pycache__/
+*.pyc

@@ -1,0 +1,378 @@
+#pragma once
+
+static const char WEB_UI_HTML[] = R"rawliteral(<!DOCTYPE html>
+<html lang="en" data-theme="green">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>OffVoice — ESP32-S3</title>
+<style>
+:root,[data-theme="green"]{--bg:#050806;--sb:#070c09;--s1:#0b120e;--s2:#0f1813;--s3:#14201a;--con:#040705;--g1:rgba(52,245,134,.08);--g2:rgba(16,185,129,.06);--bd:rgba(52,245,134,.14);--bds:rgba(52,245,134,.08);--bdh:rgba(52,245,134,.44);--tx:#ebfff3;--tx2:#a8ccb7;--mu:#5f826e;--ac:#34f586;--acs:rgba(52,245,134,.10);--acg:rgba(52,245,134,.24);--bt:#04120a;--ok:#34f586;--wn:#f5b942;--dg:#ff5f6d;--bi:rgba(52,245,134,.14);--bl:#179c56;--bm:#34f586;--bh:#f5b942}
+[data-theme="amber"]{--bg:#090603;--sb:#0c0805;--s1:#120d08;--s2:#18110b;--s3:#21170e;--con:#060402;--g1:rgba(255,174,36,.09);--g2:rgba(245,120,24,.06);--bd:rgba(255,174,36,.15);--bds:rgba(255,174,36,.08);--bdh:rgba(255,174,36,.46);--tx:#fff5e3;--tx2:#d4b98d;--mu:#8a704a;--ac:#ffae24;--acs:rgba(255,174,36,.11);--acg:rgba(255,174,36,.24);--bt:#160c02;--ok:#6de086;--wn:#ffae24;--dg:#ff6259;--bi:rgba(255,174,36,.14);--bl:#b36b14;--bm:#ffae24;--bh:#ffe184}
+[data-theme="ice"]{--bg:#04070b;--sb:#060a10;--s1:#0a1017;--s2:#0e1721;--s3:#131f2c;--con:#03060a;--g1:rgba(56,224,255,.09);--g2:rgba(56,152,255,.06);--bd:rgba(56,224,255,.15);--bds:rgba(56,224,255,.08);--bdh:rgba(56,224,255,.46);--tx:#eafaff;--tx2:#a6cbd9;--mu:#5c7e8f;--ac:#38e0ff;--acs:rgba(56,224,255,.11);--acg:rgba(56,224,255,.24);--bt:#031017;--ok:#38f0a4;--wn:#f5b942;--dg:#ff5f6d;--bi:rgba(56,224,255,.14);--bl:#178eb8;--bm:#38e0ff;--bh:#f5b942}
+*{box-sizing:border-box}html,body{margin:0;padding:0;min-height:100vh}
+body{font-family:system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;background:var(--bg);color:var(--tx);-webkit-font-smoothing:antialiased;transition:background .2s,color .2s}
+.amb{position:fixed;inset:0;pointer-events:none;z-index:0;background:radial-gradient(820px circle at 84% -8%,var(--g1),transparent 58%),radial-gradient(620px circle at 10% 90%,var(--g2),transparent 56%)}
+.mono{font-family:ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;font-variant-numeric:tabular-nums}
+.shell{position:relative;z-index:1;display:grid;grid-template-columns:244px minmax(0,1fr);min-height:100vh}
+.sb{position:sticky;top:0;height:100vh;display:flex;flex-direction:column;padding:18px 14px;background:var(--sb);border-right:1px solid var(--bd);overflow-y:auto}
+.brand{display:flex;align-items:center;gap:11px;padding:2px 6px 20px}
+.mark{width:36px;height:36px;border-radius:10px;display:grid;place-items:center;background:var(--acs);border:1px solid var(--bdh);color:var(--ac);box-shadow:0 0 16px var(--acs);flex-shrink:0}
+.btitle{font-size:15px;font-weight:700;letter-spacing:-.02em;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.bsub{font-size:10px;color:var(--mu);margin-top:2px}
+.lbl{font-size:9.5px;font-weight:700;letter-spacing:.12em;color:var(--mu);padding:0 8px 8px}
+.nav{display:flex;flex-direction:column;gap:4px}
+.tab{display:flex;align-items:center;gap:10px;width:100%;padding:9px 11px;border-radius:9px;background:transparent;border:1px solid transparent;color:var(--tx2);font:500 13px inherit;text-align:left;cursor:pointer;transition:.14s}
+.tab svg{color:var(--mu);flex-shrink:0}.tab .idx{margin-left:auto;font-size:9.5px;color:var(--mu);opacity:.7}
+.tab:hover{background:var(--s1);color:var(--tx)}.tab.active{background:var(--acs);border-color:var(--bdh);color:var(--ac);font-weight:600}.tab.active svg,.tab.active .idx{color:var(--ac);opacity:1}
+.sbf{margin-top:auto;padding-top:16px;display:flex;flex-direction:column;gap:11px}
+.spec{background:var(--s1);border:1px solid var(--bd);border-radius:11px;padding:11px}
+.spec-h{display:flex;justify-content:space-between;font-size:9.5px;font-weight:700;letter-spacing:.1em;color:var(--mu);margin-bottom:9px}
+.spec-b{color:var(--ac);background:var(--acs);padding:2px 6px;border-radius:5px;font-size:8.5px}
+.spec-g{display:grid;grid-template-columns:1fr 1fr;gap:7px}.spec-g>div{display:flex;flex-direction:column;gap:1px}
+.sk{font-size:8.5px;color:var(--mu)}.sv{font-size:10.5px;color:var(--tx);font-weight:600}
+.th-box{display:grid;grid-template-columns:repeat(3,1fr);gap:4px;padding:4px;border-radius:9px;background:var(--con);border:1px solid var(--bd)}
+.th-btn{display:inline-flex;align-items:center;justify-content:center;gap:4px;border:1px solid transparent;background:transparent;color:var(--mu);padding:5px 3px;border-radius:6px;font:600 9.5px ui-monospace,monospace;cursor:pointer}
+.th-btn.active{background:var(--acs);border-color:var(--bdh);color:var(--ac)}
+.sw{width:7px;height:7px;border-radius:50%}.sw-g{background:#34f586;box-shadow:0 0 6px #34f586}.sw-a{background:#ffae24;box-shadow:0 0 6px #ffae24}.sw-i{background:#38e0ff;box-shadow:0 0 6px #38e0ff}
+.ws{display:flex;flex-direction:column;min-width:0}
+.hdr{position:sticky;top:0;z-index:20;display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px;padding:14px 24px;background:color-mix(in srgb,var(--bg) 84%,transparent);border-bottom:1px solid var(--bd);backdrop-filter:blur(12px)}
+.hdr h1{margin:0;font-size:18px;font-weight:700;letter-spacing:-.02em}.hdr p{margin:2px 0 0;font-size:12px;color:var(--mu)}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.rb{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:10px}
+.pill{display:inline-flex;align-items:center;gap:6px;padding:5px 11px;border-radius:999px;font-size:11px;font-weight:600;background:var(--s1);border:1px solid var(--bd);color:var(--tx2)}
+.pill::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--mu)}
+.pill.on{color:var(--ok);border-color:color-mix(in srgb,var(--ok) 42%,transparent);background:color-mix(in srgb,var(--ok) 9%,transparent)}.pill.on::before{background:var(--ok);box-shadow:0 0 8px var(--ok)}
+.pill.listen{color:var(--ac);border-color:var(--bdh);background:var(--acs);animation:pl 1.1s infinite}.pill.listen::before{background:var(--ac);box-shadow:0 0 9px var(--ac)}
+@keyframes pl{0%,100%{opacity:1}50%{opacity:.55}}
+.body{padding:20px 24px 40px;max-width:1200px;width:100%}
+.stats{display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:9px;margin-bottom:13px}
+@media(max-width:1100px){.stats{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media(max-width:600px){.stats{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.stat{background:var(--s1);border:1px solid var(--bd);border-radius:11px;padding:11px 13px}
+.stat .k{font-size:9px;text-transform:uppercase;letter-spacing:.09em;color:var(--mu)}
+.stat .v{font-size:14px;font-weight:700;margin-top:5px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:var(--tx)}
+.meter{height:4px;background:var(--con);border-radius:99px;overflow:hidden;margin-top:7px}.meter>div{height:100%;width:0;background:var(--ac);box-shadow:0 0 8px var(--acg);transition:width .14s}
+.card{background:var(--s1);border:1px solid var(--bd);border-radius:13px;padding:16px 18px;box-shadow:inset 0 1px 0 rgba(255,255,255,.03),0 10px 28px rgba(0,0,0,.38)}
+.clbl{font-size:10px;font-weight:700;letter-spacing:.1em;color:var(--tx)}.csub{font-size:12px;color:var(--mu);margin-top:2px}
+.chip{font-size:10.5px;font-weight:600;color:var(--tx2);background:var(--con);border:1px solid var(--bd);padding:4px 9px;border-radius:7px}.chip.hi{color:var(--ac);border-color:var(--bdh)}
+canvas{width:100%;height:106px;display:block;border-radius:10px;background:var(--con);border:1px solid var(--bd);margin-top:10px}
+.diag{margin-top:10px;padding:10px 12px;border-radius:9px;background:var(--con);border:1px solid var(--bd);font-size:12.5px;display:none}
+.err{display:none;margin-bottom:10px;padding:9px 12px;border-radius:9px;border:1px solid color-mix(in srgb,var(--dg) 45%,transparent);background:color-mix(in srgb,var(--dg) 11%,transparent);color:var(--dg);font-size:11.5px}
+.panel{display:none}.panel.active{display:block;animation:fi .16s ease}@keyframes fi{from{opacity:0;transform:translateY(3px)}to{opacity:1;transform:none}}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:6px;border:1px solid var(--bd);background:var(--s2);color:var(--tx);padding:8px 13px;border-radius:8px;font:600 12.5px inherit;cursor:pointer;transition:.14s;white-space:nowrap}
+.btn:hover{border-color:var(--bdh);color:var(--ac)}
+.btn.pri{background:var(--ac);border-color:var(--ac);color:var(--bt);box-shadow:0 0 18px var(--acs)}.btn.pri:hover{filter:brightness(1.07);color:var(--bt)}
+.btn.ok{background:color-mix(in srgb,var(--ok) 13%,transparent);border-color:color-mix(in srgb,var(--ok) 44%,transparent);color:var(--ok)}
+.btn.dng{background:color-mix(in srgb,var(--dg) 11%,transparent);border-color:color-mix(in srgb,var(--dg) 42%,transparent);color:var(--dg)}
+.btn.gh{background:var(--con);color:var(--tx2)}
+.btn.on{background:var(--acs);border-color:var(--bdh);color:var(--ac)}.btn.off{background:var(--con);border-color:var(--bd);color:var(--mu)}
+.btn.sm{padding:5px 10px;font-size:11.5px;border-radius:7px}
+.cmd-h{display:grid;grid-template-columns:36px minmax(140px,1.35fr) minmax(125px,.95fr) minmax(200px,1.5fr) auto;gap:10px;padding:0 10px 7px;margin:12px 0 7px;border-bottom:1px solid var(--bds);font-size:9px;font-weight:700;letter-spacing:.1em;color:var(--mu)}
+.cmd-h .ar{text-align:right;min-width:138px}
+.cmds{display:flex;flex-direction:column;gap:6px}
+.cmd{display:grid;grid-template-columns:36px minmax(140px,1.35fr) minmax(125px,.95fr) minmax(200px,1.5fr) auto;gap:10px;align-items:center;background:var(--s2);border:1px solid var(--bds);border-radius:9px;padding:9px 10px;transition:.14s}
+.cmd>div{min-width:0}.cmd:hover{border-color:var(--bdh)}.cmd.dis{opacity:.55}
+.cnum{font-size:10.5px;font-weight:600;color:var(--mu);text-align:center;padding:4px 0;border-radius:6px;background:var(--con);border:1px solid var(--bds)}
+.cact{display:flex;gap:5px;justify-content:flex-end;min-width:138px}
+.mini{display:grid;grid-template-columns:repeat(auto-fit,minmax(62px,1fr));gap:6px;align-items:end}
+.pf{display:flex;flex-direction:column;gap:2px;min-width:0}.pf span{font:600 8.5px ui-monospace,monospace;letter-spacing:.06em;color:var(--mu);text-transform:uppercase}
+input,select{width:100%;background:var(--con);border:1px solid var(--bd);color:var(--tx);padding:7px 9px;border-radius:7px;font:12px ui-monospace,SFMono-Regular,Menlo,monospace;outline:none;transition:.14s}
+input:focus,select:focus{border-color:var(--ac);box-shadow:0 0 0 3px var(--acs)}
+input[type=color]{padding:2px;height:32px;cursor:pointer}
+label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:uppercase;letter-spacing:.06em;color:var(--mu);margin-bottom:4px}
+.g2{display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:14px}
+.fg{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:10px}
+.gt{font-size:9px;font-weight:700;letter-spacing:.11em;color:var(--ac);margin:14px 0 8px}.gt:first-of-type{margin-top:2px}
+.evs{display:flex;flex-direction:column;gap:6px;max-height:420px;overflow:auto;margin-top:12px}
+.ev{display:flex;justify-content:space-between;align-items:center;gap:10px;background:var(--s2);border:1px solid var(--bds);border-radius:8px;padding:8px 11px;font-size:12.5px}
+.ev .k{font:700 9.5px ui-monospace,monospace;text-transform:uppercase;padding:2px 7px;border-radius:5px;background:var(--con);margin-right:8px}
+.ev.wake .k{color:var(--ac)}.ev.command .k{color:var(--ok)}.ev.timeout .k,.ev.low_conf .k{color:var(--wn)}.ev.reload .k{color:var(--tx2)}
+.hint{color:var(--mu);font-size:12px;margin-top:8px}
+.toast{position:fixed;bottom:18px;right:18px;background:var(--s3);border:1px solid var(--bdh);color:var(--tx);padding:10px 15px;border-radius:9px;font-size:12.5px;font-weight:500;display:none;z-index:99;box-shadow:0 10px 28px rgba(0,0,0,.5)}
+@media(max-width:860px){.shell{grid-template-columns:1fr}.sb{position:static;height:auto;border-right:none;border-bottom:1px solid var(--bd);padding:12px 14px;gap:10px}.brand{padding:0}.lbl,.spec{display:none}.nav{flex-direction:row;overflow-x:auto}.tab{width:auto;white-space:nowrap}.tab .idx{display:none}.sbf{padding-top:0}.hdr,.body{padding-left:14px;padding-right:14px}.cmd-h,.cnum{display:none}.cmd{grid-template-columns:1fr}.cact{justify-content:flex-start;min-width:0}}
+</style>
+</head>
+<body>
+<div class="amb"></div>
+<div class="shell">
+  <aside class="sb">
+    <div class="brand">
+      <div class="mark"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z"/><path d="M19 10v2a7 7 0 0 1-14 0v-2"/><line x1="12" x2="12" y1="19" y2="22"/></svg></div>
+      <div style="min-width:0"><div class="btitle" id="devTitle">OffVoice S3</div><div class="bsub mono">WIFI CONSOLE &middot; OFFLINE</div></div>
+    </div>
+    <div class="lbl mono">WORKSPACE</div>
+    <nav class="nav">
+      <button class="tab active" onclick="showTab('cmds',this,'Voice Commands','Custom offline commands compiled on-device via flite_g2p & MultiNet7')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg><span>Commands</span><span class="idx mono">01</span></button>
+      <button class="tab" onclick="showTab('hw',this,'Audio &amp; Detection','Tune I2S microphone pins, gain, timeout and confidence threshold')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg><span>Audio &amp; SR</span><span class="idx mono">02</span></button>
+      <button class="tab" onclick="showTab('wifi',this,'Wi-Fi Network','Configure SoftAP hotspot and home router credentials')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/></svg><span>Wi-Fi</span><span class="idx mono">03</span></button>
+      <button class="tab" onclick="showTab('logs',this,'Live Events','Real-time wake word, command detection and confidence history')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg><span>Live Events</span><span class="idx mono">04</span></button>
+    </nav>
+    <div class="sbf">
+      <div class="spec">
+        <div class="spec-h mono"><span>RUNTIME</span><span class="spec-b">OFFLINE</span></div>
+        <div class="spec-g mono">
+          <div><span class="sk">ENGINE</span><span class="sv">ESP-SR v2</span></div>
+          <div><span class="sk">WAKE</span><span class="sv">wn9_hiesp</span></div>
+          <div><span class="sk">MODEL</span><span class="sv">mn7_en</span></div>
+          <div><span class="sk">TARGET</span><span class="sv">ESP32-S3</span></div>
+        </div>
+      </div>
+      <div>
+        <div class="lbl mono" style="padding:0 3px 5px">PHOSPHOR</div>
+        <div class="th-box">
+          <button class="th-btn active" data-th="green" onclick="setTheme('green')"><span class="sw sw-g"></span>GRN</button>
+          <button class="th-btn" data-th="amber" onclick="setTheme('amber')"><span class="sw sw-a"></span>AMB</button>
+          <button class="th-btn" data-th="ice" onclick="setTheme('ice')"><span class="sw sw-i"></span>ICE</button>
+        </div>
+      </div>
+    </div>
+  </aside>
+
+  <div class="ws">
+    <header class="hdr">
+      <div><h1 id="wsT">Voice Commands</h1><p id="wsD">Custom offline commands compiled on-device via flite_g2p &amp; MultiNet7</p></div>
+      <div class="row">
+        <span id="stateBadge" class="pill mono">Connecting...</span>
+        <button class="btn pri" onclick="saveConfig()">Save &amp; Apply Live</button>
+      </div>
+    </header>
+
+    <div class="body">
+      <div class="stats">
+        <div class="stat"><div class="k mono">Wake Word</div><div class="v mono" id="stWn">-</div></div>
+        <div class="stat"><div class="k mono">Active Cmds</div><div class="v mono" id="stCmds">-</div></div>
+        <div class="stat"><div class="k mono">Last Match</div><div class="v mono" id="stLast">-</div></div>
+        <div class="stat"><div class="k mono">Mic RMS</div><div class="v mono" id="stRms">0</div><div class="meter"><div id="rmsBar"></div></div></div>
+        <div class="stat"><div class="k mono">IP Address</div><div class="v mono" id="stIp">-</div></div>
+        <div class="stat"><div class="k mono">Free PSRAM</div><div class="v mono" id="stMem">-</div></div>
+      </div>
+
+      <div id="errBanner" class="err mono"></div>
+
+      <div class="card" style="margin-bottom:13px">
+        <div class="rb">
+          <div><div class="clbl mono">LIVE SIGNAL ANALYZER</div><div class="csub">Real-time INMP441 I2S microphone RMS envelope</div></div>
+          <div class="row">
+            <span class="chip mono" id="micPeakTxt">Peak: 0</span>
+            <span class="chip hi mono" id="micRmsTxt">RMS: 0</span>
+            <button class="btn gh sm" onclick="testMic()">Run Mic Test</button>
+          </div>
+        </div>
+        <canvas id="micGraph" width="960" height="106"></canvas>
+        <div id="micDiag" class="diag"></div>
+      </div>
+
+      <div id="tab-cmds" class="panel active">
+        <div class="card">
+          <div class="rb">
+            <div><div class="clbl mono">CUSTOM VOICE COMMANDS</div><div class="csub">Say "Hi ESP" then speak any phrase below (max 32, live reload)</div></div>
+            <div class="row">
+              <button class="btn pri sm" onclick="addCmd()">+ Add Command</button>
+              <button class="btn gh sm" onclick="loadConfig()">Reload</button>
+              <button class="btn dng sm" onclick="resetDev()">Factory Reset</button>
+            </div>
+          </div>
+          <div class="cmd-h mono"><span>#</span><span>PHRASE</span><span>ACTION</span><span>PARAMETERS</span><span class="ar">CONTROLS</span></div>
+          <div id="cmdList" class="cmds"></div>
+        </div>
+      </div>
+
+      <div id="tab-hw" class="panel">
+        <div class="card">
+          <div class="clbl mono">MIC &amp; DETECTION SETTINGS</div>
+          <div class="gt mono">DEVICE &amp; I2S PINOUT</div>
+          <div class="fg">
+            <div><label>Device Name</label><input id="f_dev"></div>
+            <div><label>BCLK GPIO</label><input id="f_bclk" type="number" min="0" max="48"></div>
+            <div><label>WS (LRC) GPIO</label><input id="f_ws" type="number" min="0" max="48"></div>
+            <div><label>DIN (DOUT) GPIO</label><input id="f_din" type="number" min="0" max="48"></div>
+          </div>
+          <div class="gt mono">AUDIO &amp; RECOGNITION</div>
+          <div class="fg">
+            <div><label>Mic Gain (%)</label><input id="f_gain" type="number" min="10" max="500"></div>
+            <div><label>Timeout (ms)</label><input id="f_timeout" type="number" min="2000" max="20000"></div>
+            <div><label>Min Confidence</label><input id="f_prob" type="number" step="0.01" min="0.05" max="0.99"></div>
+            <div><label>Continuous Mode</label><select id="f_cont"><option value="true">Enabled</option><option value="false">Single Command</option></select></div>
+          </div>
+          <div class="gt mono">STATUS INDICATOR</div>
+          <div class="fg">
+            <div><label>Status LED GPIO (-1 off)</label><input id="f_sled" type="number" min="-1" max="48"></div>
+            <div><label>Status LED Type</label><select id="f_stype"><option value="ws2812">WS2812 RGB</option><option value="gpio">Normal GPIO LED</option><option value="none">Disabled</option></select></div>
+          </div>
+          <div class="hint">Avoid GPIOs 26&ndash;37 (reserved for Flash/Octal PSRAM). Mic pin changes require reboot.</div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn pri" onclick="saveConfig()">Save Settings</button>
+            <button class="btn gh" onclick="rebootDev()">Reboot ESP32</button>
+            <button class="btn dng" onclick="resetDev()">Factory Reset</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-wifi" class="panel">
+        <div class="card">
+          <div class="clbl mono">WI-FI ACCESS POINT &amp; ROUTER</div>
+          <div class="fg" style="margin-top:12px">
+            <div><label>Hotspot (AP) SSID</label><input id="f_ap_ssid"></div>
+            <div><label>Hotspot Password (min 8 / empty)</label><input id="f_ap_pass" type="text"></div>
+            <div><label>Home Wi-Fi (STA) SSID</label><input id="f_sta_ssid" placeholder="Optional"></div>
+            <div><label>Home Wi-Fi Password</label><input id="f_sta_pass" type="password"></div>
+          </div>
+          <div class="hint">After saving Wi-Fi changes, reboot ESP32. AP stays available at <b>http://192.168.4.1</b>.</div>
+          <div class="row" style="margin-top:14px">
+            <button class="btn pri" onclick="saveConfig()">Save Wi-Fi</button>
+            <button class="btn gh" onclick="rebootDev()">Reboot ESP32</button>
+          </div>
+        </div>
+      </div>
+
+      <div id="tab-logs" class="panel">
+        <div class="card">
+          <div class="rb">
+            <div><div class="clbl mono">LIVE RECOGNITION LOG</div><div class="csub">Recent wake words, matches, low-confidence hits and timeouts</div></div>
+            <button class="btn gh sm" onclick="pollEvents()">Refresh</button>
+          </div>
+          <div id="evList" class="evs"></div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+<div id="toast" class="toast"></div>
+<script>
+let cfg=null;const MAX_C=32;
+const micBuf=new Array(60).fill(0);let micPk=0;
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+const gpal=()=>{const s=getComputedStyle(document.documentElement);return{ac:s.getPropertyValue('--ac').trim(),dg:s.getPropertyValue('--dg').trim(),ok:s.getPropertyValue('--ok').trim(),wn:s.getPropertyValue('--wn').trim(),bi:s.getPropertyValue('--bi').trim(),bl:s.getPropertyValue('--bl').trim(),bm:s.getPropertyValue('--bm').trim(),bh:s.getPropertyValue('--bh').trim()}};
+function setTheme(t){
+  const v=['green','amber','ice'].includes(t)?t:'green';
+  document.documentElement.setAttribute('data-theme',v);
+  document.querySelectorAll('[data-th]').forEach(b=>b.classList.toggle('active',b.dataset.th===v));
+  try{localStorage.setItem('vs_crt_theme',v)}catch(_){}
+  renderBars();
+}
+function renderBars(){
+  const c=$('micGraph');if(!c)return;
+  const ctx=c.getContext('2d'),w=c.width,h=c.height,p=gpal(),lv=micBuf[micBuf.length-1]||0;
+  $('micPeakTxt').textContent='Peak: '+Math.round(micPk);
+  $('micRmsTxt').textContent='RMS: '+Math.round(lv);
+  ctx.clearRect(0,0,w,h);
+  const mx=Math.max(600,micPk*1.15,...micBuf),gap=4,bw=Math.max(4,(w-gap*micBuf.length)/micBuf.length);
+  for(let i=0;i<micBuf.length;i++){
+    const v=micBuf[i],n=Math.min(1,v/mx),bh=Math.max(3,n*h*0.82),x=i*(bw+gap)+2,y=h/2-bh/2;
+    if(n>.72){ctx.fillStyle=p.bh;ctx.shadowColor=p.bh;ctx.shadowBlur=9}
+    else if(n>.35){ctx.fillStyle=p.bm;ctx.shadowColor=p.bm;ctx.shadowBlur=6}
+    else if(v>10){ctx.fillStyle=p.bl;ctx.shadowBlur=0}
+    else{ctx.fillStyle=p.bi;ctx.shadowBlur=0}
+    ctx.beginPath();if(ctx.roundRect)ctx.roundRect(x,y,bw,bh,3);else ctx.rect(x,y,bw,bh);ctx.fill();
+  }
+  ctx.shadowBlur=0;
+}
+function drawGraph(v){micBuf.push(v);if(micBuf.length>60)micBuf.shift();micPk=v>micPk?v:Math.max(0,micPk*.96);renderBars()}
+try{setTheme(localStorage.getItem('vs_crt_theme')||'green')}catch(_){setTheme('green')}
+const TYPES=[['gpio_high','GPIO HIGH'],['gpio_low','GPIO LOW'],['gpio_toggle','GPIO TOGGLE'],['gpio_pulse','GPIO PULSE'],['pwm','LED PWM (%)'],['servo','Servo Angle'],['buzzer','Buzzer Beep'],['rgb','WS2812 RGB'],['log_only','Log Only']];
+function toast(msg,ok=true){const t=$('toast'),p=gpal();t.textContent=msg;t.style.borderColor=ok?p.ac:p.dg;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',3200)}
+function showTab(name,el,ti,de){
+  document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
+  document.querySelectorAll('.tab').forEach(t=>t.classList.remove('active'));
+  $('tab-'+name).classList.add('active');el.classList.add('active');
+  if(ti)$('wsT').textContent=ti;if(de)$('wsD').textContent=de;
+}
+function pf(l,h){return `<div class="pf"><span>${l}</span>${h}</div>`}
+function paramHtml(i,a){
+  const pin=pf('GPIO',`<input type="number" min="0" max="48" value="${a.pin??2}" oninput="updAct(${i},'pin',this.value)">`);
+  if(a.type==='log_only')return `<span class="hint" style="margin:0">Logs event only</span>`;
+  if(a.type==='pwm')return `<div class="mini">${pin}${pf('Duty %',`<input type="number" min="0" max="100" value="${a.value??100}" oninput="updAct(${i},'value',this.value)">`)}</div>`;
+  if(a.type==='servo')return `<div class="mini">${pin}${pf('Angle',`<input type="number" min="0" max="180" value="${a.angle??90}" oninput="updAct(${i},'angle',this.value)">`)}</div>`;
+  if(a.type==='gpio_pulse')return `<div class="mini">${pin}${pf('Pulse ms',`<input type="number" min="20" max="10000" value="${a.duration_ms??300}" oninput="updAct(${i},'duration_ms',this.value)">`)}</div>`;
+  if(a.type==='buzzer')return `<div class="mini">${pin}${pf('Freq Hz',`<input type="number" min="100" max="10000" value="${a.freq_hz??2000}" oninput="updAct(${i},'freq_hz',this.value)">`)}${pf('Time ms',`<input type="number" min="20" max="5000" value="${a.duration_ms??200}" oninput="updAct(${i},'duration_ms',this.value)">`)}</div>`;
+  if(a.type==='rgb'){
+    const hex='#'+[a.r||0,a.g||0,a.b||0].map(x=>Math.max(0,Math.min(255,+x||0)).toString(16).padStart(2,'0')).join('');
+    return `<div class="mini">${pin}${pf('Color',`<input type="color" value="${hex}" oninput="updColor(${i},this.value)">`)}${pf('LEDs',`<input type="number" min="1" max="64" value="${a.num_leds??1}" oninput="updAct(${i},'num_leds',this.value)">`)}</div>`;
+  }
+  return `<div class="mini">${pin}</div>`;
+}
+function renderCmds(){
+  const list=$('cmdList');list.innerHTML='';if(!cfg)return;
+  (cfg.commands||[]).forEach((c,i)=>{
+    const d=document.createElement('div');d.className='cmd'+(c.enabled?'':' dis');
+    d.innerHTML=`<div class="cnum mono">${String(i+1).padStart(2,'0')}</div><div><input value="${esc(c.phrase||'')}" placeholder="e.g. turn on blue" oninput="cfg.commands[${i}].phrase=this.value"></div><div><select onchange="cfg.commands[${i}].action.type=this.value;renderCmds()">${TYPES.map(([k,v])=>`<option value="${k}" ${c.action.type===k?'selected':''}>${v}</option>`).join('')}</select></div><div>${paramHtml(i,c.action)}</div><div class="cact"><button class="btn sm ok" onclick="testCmd(${i})">Test</button><button class="btn sm ${c.enabled?'on':'off'}" onclick="cfg.commands[${i}].enabled=!cfg.commands[${i}].enabled;renderCmds()">${c.enabled?'On':'Off'}</button><button class="btn sm dng" onclick="cfg.commands.splice(${i},1);renderCmds()">&#x2715;</button></div>`;
+    list.appendChild(d);
+  });
+}
+function updAct(i,k,v){if(v!=='')cfg.commands[i].action[k]=Number(v)}
+function updColor(i,hex){cfg.commands[i].action.r=parseInt(hex.slice(1,3),16)||0;cfg.commands[i].action.g=parseInt(hex.slice(3,5),16)||0;cfg.commands[i].action.b=parseInt(hex.slice(5,7),16)||0}
+function addCmd(){
+  if(!cfg)return;
+  if((cfg.commands||[]).length>=MAX_C){toast('Maximum 32 commands allowed',false);return}
+  const mx=(cfg.commands||[]).reduce((m,c)=>Math.max(m,c.id||0),0);
+  cfg.commands.push({id:mx+1,phrase:'new command',enabled:true,action:{type:'gpio_toggle',pin:2,value:100,angle:90,freq_hz:2000,duration_ms:250,r:0,g:255,b:0,num_leds:1}});
+  renderCmds();
+}
+function fillForms(){
+  $('devTitle').textContent=cfg.device_name||'OffVoice S3';
+  $('f_dev').value=cfg.device_name||'';
+  $('f_bclk').value=cfg.mic.bclk;$('f_ws').value=cfg.mic.ws;$('f_din').value=cfg.mic.din;$('f_gain').value=cfg.mic.gain_pct;
+  $('f_timeout').value=cfg.sr.listen_timeout_ms;$('f_prob').value=cfg.sr.min_prob;
+  $('f_cont').value=String(cfg.sr.continuous);$('f_sled').value=cfg.sr.status_led_pin;$('f_stype').value=cfg.sr.status_led_type;
+  $('f_ap_ssid').value=cfg.wifi.ap_ssid||'';$('f_ap_pass').value=cfg.wifi.ap_pass||'';
+  $('f_sta_ssid').value=cfg.wifi.sta_ssid||'';$('f_sta_pass').value=cfg.wifi.sta_pass||'';
+  renderCmds();
+}
+function collectForms(){
+  cfg.device_name=$('f_dev').value.trim()||'OffVoice S3';
+  cfg.mic={bclk:+$('f_bclk').value,ws:+$('f_ws').value,din:+$('f_din').value,gain_pct:+$('f_gain').value};
+  cfg.sr={listen_timeout_ms:+$('f_timeout').value,min_prob:+$('f_prob').value,continuous:$('f_cont').value==='true',status_led_pin:+$('f_sled').value,status_led_type:$('f_stype').value};
+  cfg.wifi={ap_ssid:$('f_ap_ssid').value.trim(),ap_pass:$('f_ap_pass').value,sta_ssid:$('f_sta_ssid').value.trim(),sta_pass:$('f_sta_pass').value};
+}
+async function loadConfig(){try{const r=await fetch('/api/config');cfg=await r.json();fillForms()}catch(e){toast('Failed to load config',false)}}
+async function saveConfig(){
+  if(!cfg)return;collectForms();
+  try{
+    const r=await fetch('/api/config',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg)});
+    const d=await r.json();
+    if(d.ok){toast(d.reboot_required?'Saved! Reboot ESP32 for Wi-Fi/Mic changes.':'Saved & applied live to MultiNet7!');await loadConfig()}
+    else toast('Error: '+(d.error||'failed'),false);
+  }catch(e){toast('Save failed',false)}
+}
+async function testMic(){
+  const box=$('micDiag');box.style.display='block';box.textContent='Testing LEFT & RIGHT I2S channels...';
+  try{
+    const r=await fetch('/api/mic_test');const d=await r.json(),p=gpal();
+    const c=d.verdict==='OK'?p.ok:(d.verdict==='TOO_QUIET'?p.wn:p.dg);
+    box.innerHTML=`<div class="rb"><strong style="color:${c}">Mic Test: ${esc(d.verdict)}</strong><span class="mono" style="color:var(--mu);font-size:11px">Gain=${esc(d.gain_pct)}%</span></div><div style="margin:5px 0;color:var(--tx2)">${esc(d.hint)}</div><div class="mono" style="font-size:11px;color:var(--mu)">L: RMS=${Number(d.left.rms).toFixed(1)} [${d.left.pcm_min},${d.left.pcm_max}] Z=${d.left.zero_pct}% | R: RMS=${Number(d.right.rms).toFixed(1)} [${d.right.pcm_min},${d.right.pcm_max}] Z=${d.right.zero_pct}%</div>`;
+  }catch(e){box.textContent='Mic test failed.'}
+}
+async function testCmd(i){
+  try{const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(cfg.commands[i].action)});const d=await r.json();toast(d.ok?'Action executed!':'Failed: '+(d.error||'err'),d.ok)}catch(e){toast('Test failed',false)}
+}
+async function resetDev(){if(!confirm('Reset all commands and settings to default?'))return;await fetch('/api/reset',{method:'POST'});toast('Reset complete');await loadConfig()}
+async function rebootDev(){await fetch('/api/reboot',{method:'POST'});toast('Rebooting ESP32-S3...')}
+async function pollStatus(){
+  try{
+    const r=await fetch('/api/status');const s=await r.json();
+    $('stWn').textContent=s.wakenet||'-';
+    $('stCmds').textContent=s.active_commands;
+    $('stLast').textContent=s.last_command?`${s.last_command} (${Math.round((s.last_prob||0)*100)}%)`:'-';
+    $('stRms').textContent=Math.round(s.mic_rms||0);
+    $('rmsBar').style.width=Math.min(100,Math.round((s.mic_rms||0)/45))+'%';
+    drawGraph(Number(s.mic_rms||0));
+    $('stIp').textContent=s.sta_ip?s.sta_ip:s.ap_ip;
+    $('stMem').textContent=(s.free_psram/1048576).toFixed(1)+' MB';
+    const b=$('stateBadge');
+    if(s.listening){b.textContent='Listening...';b.className='pill mono listen'}else{b.textContent='Ready ("Hi ESP")';b.className='pill mono on'}
+    const eb=$('errBanner');
+    if(s.reload_errors&&s.reload_errors.length){eb.style.display='block';eb.textContent='Unrecognized phrases skipped by G2P: '+s.reload_errors.join(', ')}else eb.style.display='none';
+  }catch(e){$('stateBadge').textContent='Offline';$('stateBadge').className='pill mono'}
+}
+async function pollEvents(){
+  try{
+    const r=await fetch('/api/events');const arr=await r.json();
+    $('evList').innerHTML=arr.map(e=>`<div class="ev ${esc(e.kind)}"><div><span class="k">${esc(e.kind)}</span><b>${esc(e.text||'')}</b></div><div class="mono" style="font-size:11px;color:var(--mu)">${e.prob?Math.round(e.prob*100)+'% ':''}${Math.round(e.ts_ms/1000)}s</div></div>`).join('')||'<div class="hint">No events yet.</div>';
+  }catch(e){}
+}
+loadConfig();pollStatus();pollEvents();
+setInterval(pollStatus,250);setInterval(pollEvents,2500);
+</script>
+</body>
+</html>
+)rawliteral";

@@ -1,0 +1,28 @@
+idf_component_register(
+    SRCS
+        "main.c"
+        "mic_i2s.c"
+        "config_store.c"
+        "action_engine.c"
+        "sr_engine.c"
+        "web_server.c"
+        "serial_bridge.c"
+    INCLUDE_DIRS
+        "."
+    REQUIRES
+        driver
+        nvs_flash
+        esp_wifi
+        esp_netif
+        esp_event
+        esp_http_server
+        esp_timer
+        esp_driver_gpio
+        esp_driver_i2s
+        esp_driver_ledc
+        esp_driver_uart
+        esp_driver_usb_serial_jtag
+        espressif__cjson
+        esp-sr
+        led_strip
+)
