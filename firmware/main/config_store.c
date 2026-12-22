@@ -14,6 +14,7 @@
 static const char *TAG = "CFG_STORE";
 static const char *NVS_NS = "voicestudio";
 static const char *NVS_KEY = "cfg_json";
+static const char *NVS_KEY_BLOB = "cfg_blob";
 
 static SemaphoreHandle_t s_mutex = NULL;
 static vs_config_t s_cfg;
@@ -529,11 +530,15 @@ static esp_err_t save_to_nvs(const vs_config_t *c)
     cJSON_Delete(root);
     if (!json_str) return ESP_ERR_NO_MEM;
 
+    size_t len = strlen(json_str) + 1; // include null terminator
     nvs_handle_t h;
     esp_err_t err = nvs_open(NVS_NS, NVS_READWRITE, &h);
     if (err == ESP_OK) {
-        err = nvs_set_str(h, NVS_KEY, json_str);
+        // Use NVS blob (supports multi-page values >> 4000 byte nvs_set_str limit)
+        err = nvs_set_blob(h, NVS_KEY_BLOB, json_str, len);
         if (err == ESP_OK) {
+            // Clean up legacy string key if present to reclaim NVS space
+            nvs_erase_key(h, NVS_KEY);
             err = nvs_commit(h);
         }
         nvs_close(h);
@@ -553,21 +558,47 @@ esp_err_t config_store_init(void)
     nvs_handle_t h;
     esp_err_t err = nvs_open(NVS_NS, NVS_READONLY, &h);
     if (err == ESP_OK) {
+        bool loaded = false;
         size_t len = 0;
-        if (nvs_get_str(h, NVS_KEY, NULL, &len) == ESP_OK && len > 2 && len < 16384) {
-            char *buf = (char *)malloc(len);
-            if (buf && nvs_get_str(h, NVS_KEY, buf, &len) == ESP_OK) {
+
+        // 1) Try new multi-page blob key first
+        if (nvs_get_blob(h, NVS_KEY_BLOB, NULL, &len) == ESP_OK && len > 2 && len < 16384) {
+            char *buf = (char *)malloc(len + 1);
+            if (buf && nvs_get_blob(h, NVS_KEY_BLOB, buf, &len) == ESP_OK) {
+                buf[len] = '\0';
                 vs_config_t *parsed = (vs_config_t *)calloc(1, sizeof(vs_config_t));
                 char err_buf[128] = {0};
                 if (parsed && parse_config_json(buf, &s_cfg, parsed, NULL, err_buf, sizeof(err_buf))) {
                     s_cfg = *parsed;
-                    ESP_LOGI(TAG, "Loaded config from NVS (%d commands)", s_cfg.command_count);
+                    loaded = true;
+                    ESP_LOGI(TAG, "Loaded config blob from NVS (%d commands, %u bytes)", s_cfg.command_count, (unsigned)len);
                 } else {
-                    ESP_LOGW(TAG, "Stored config invalid (%s), using defaults", err_buf);
+                    ESP_LOGW(TAG, "Stored config blob invalid (%s), using defaults", err_buf);
                 }
                 free(parsed);
             }
             free(buf);
+        }
+
+        // 2) Fallback to legacy string key (seamless migration from older firmware)
+        if (!loaded) {
+            len = 0;
+            if (nvs_get_str(h, NVS_KEY, NULL, &len) == ESP_OK && len > 2 && len < 16384) {
+                char *buf = (char *)malloc(len);
+                if (buf && nvs_get_str(h, NVS_KEY, buf, &len) == ESP_OK) {
+                    vs_config_t *parsed = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+                    char err_buf[128] = {0};
+                    if (parsed && parse_config_json(buf, &s_cfg, parsed, NULL, err_buf, sizeof(err_buf))) {
+                        s_cfg = *parsed;
+                        loaded = true;
+                        ESP_LOGI(TAG, "Migrated legacy config string from NVS (%d commands)", s_cfg.command_count);
+                    } else {
+                        ESP_LOGW(TAG, "Stored legacy config invalid (%s), using defaults", err_buf);
+                    }
+                    free(parsed);
+                }
+                free(buf);
+            }
         }
         nvs_close(h);
     } else {
