@@ -1,6 +1,8 @@
-# Espressif ESP32-S3 Partition Table (16MB Flash)
+# Espressif ESP32-S3 Dual-Slot OTA Partition Table (16MB Flash)
 # Name,   Type, SubType, Offset,   Size,    Flags
 nvs,      data, nvs,     0x9000,   0x6000,
-phy_init, data, phy,     0xf000,   0x1000,
-factory,  app,  factory, 0x10000,  2560K,
-model,    data, spiffs,  ,         6144K,
+otadata,  data, ota,     0xf000,   0x2000,
+phy_init, data, phy,     0x11000,  0x1000,
+ota_0,    app,  ota_0,   0x20000,  3072K,
+ota_1,    app,  ota_1,   0x320000, 3072K,
+model,    data, spiffs,  0x620000, 6144K,

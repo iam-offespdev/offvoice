@@ -240,6 +240,24 @@ data class GenericOkResponse(
     val error: String? = null
 )
 
+@Serializable
+data class OtaInfo(
+    val supported: Boolean = false,
+    @SerialName("fw_version") val fwVersion: String = "1.0.0",
+    @SerialName("running_partition") val runningPartition: String = "unknown",
+    @SerialName("next_partition") val nextPartition: String = "",
+    @SerialName("max_size") val maxSize: Long = 0L
+)
+
+@Serializable
+data class OtaUploadResponse(
+    val ok: Boolean = false,
+    val rebooting: Boolean = false,
+    val partition: String = "",
+    val bytes: Long = 0L,
+    val error: String? = null
+)
+
 enum class ConnectionMode {
     WIFI,
     USB

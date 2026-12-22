@@ -700,5 +700,97 @@ $("btnUsbLedApply")?.addEventListener("click", applyUsbLed);
 $("btnOpenLan").addEventListener("click", () => {
   const ip = $("lanIpInput").value.trim();
   if (!ip) return;
-  window.open(ip.startsWith("http") ? ip : `http://${ip}`, "_blank");
+  const url = ip.startsWith("http") ? ip : `http://${ip}`;
+  if ($("otaHostInput")) $("otaHostInput").value = url;
+  window.open(url, "_blank");
+});
+
+// Wi-Fi OTA Firmware Update
+function normalizeOtaBase() {
+  const raw = ($("otaHostInput")?.value || "http://192.168.4.1").trim();
+  return (raw.startsWith("http") ? raw : `http://${raw}`).replace(/\/+$/, "");
+}
+
+$("btnWebOtaCheck")?.addEventListener("click", async () => {
+  const base = normalizeOtaBase();
+  const badge = $("webOtaBadge");
+  const statusEl = $("webOtaStatus");
+  try {
+    badge.textContent = "CHECKING";
+    const res = await fetch(`${base}/api/ota`);
+    const d = await res.json();
+    if (d.supported) {
+      badge.textContent = "OTA READY";
+      statusEl.textContent = `Running: ${d.running_partition} | Next slot: ${d.next_partition} | Max: ${(d.max_size / 1048576).toFixed(1)} MB | FW v${d.fw_version}`;
+      toast("Device supports Wi-Fi OTA!");
+    } else {
+      badge.textContent = "NO OTA SLOT";
+      statusEl.textContent = "Board is on an old non-OTA partition table. Flash once with Web Flasher (USB) to enable OTA.";
+      toast("Reflash once via USB to enable OTA", false);
+    }
+  } catch (e) {
+    badge.textContent = "OFFLINE";
+    statusEl.textContent = `Could not reach ${base}/api/ota (${e.message}). Connect to board Wi-Fi or enter LAN IP.`;
+    toast("Device unreachable", false);
+  }
+});
+
+$("btnWebOtaUpload")?.addEventListener("click", () => {
+  const base = normalizeOtaBase();
+  const file = $("otaBinInput")?.files?.[0];
+  if (!file) {
+    toast("Select esp_voice_studio.bin first.", false);
+    return;
+  }
+  if (/merged/i.test(file.name)) {
+    toast("Upload esp_voice_studio.bin (app only), NOT merged.bin!", false);
+    return;
+  }
+  if (!confirm(`Flash ${file.name} (${Math.round(file.size / 1024)} KB) to ${base} over Wi-Fi OTA?`)) return;
+
+  const btn = $("btnWebOtaUpload");
+  const badge = $("webOtaBadge");
+  const fill = $("webOtaFill");
+  const statusEl = $("webOtaStatus");
+  btn.disabled = true;
+  badge.textContent = "UPLOADING";
+  fill.style.width = "0%";
+  statusEl.textContent = "Starting Wi-Fi OTA upload...";
+
+  const xhr = new XMLHttpRequest();
+  xhr.open("POST", `${base}/api/ota`, true);
+  xhr.setRequestHeader("Content-Type", "application/octet-stream");
+  xhr.upload.onprogress = (ev) => {
+    if (ev.lengthComputable) {
+      const pct = Math.round((ev.loaded * 100) / ev.total);
+      fill.style.width = pct + "%";
+      statusEl.textContent = `Uploading: ${pct}% (${Math.round(ev.loaded / 1024)}/${Math.round(ev.total / 1024)} KB)`;
+    }
+  };
+  xhr.onload = () => {
+    btn.disabled = false;
+    try {
+      const d = JSON.parse(xhr.responseText);
+      if (d.ok) {
+        fill.style.width = "100%";
+        badge.textContent = "REBOOTING";
+        statusEl.textContent = `OTA complete! Written ${Math.round((d.bytes || file.size) / 1024)} KB to ${d.partition}. Device is rebooting...`;
+        toast("OTA firmware update complete!");
+      } else {
+        badge.textContent = "ERROR";
+        statusEl.textContent = "OTA failed: " + (d.error || "unknown error");
+        toast("OTA failed: " + (d.error || "error"), false);
+      }
+    } catch (_) {
+      badge.textContent = "ERROR";
+      statusEl.textContent = "Invalid response from device.";
+    }
+  };
+  xhr.onerror = () => {
+    btn.disabled = false;
+    badge.textContent = "ERROR";
+    statusEl.textContent = "Network error during OTA upload.";
+    toast("Network error during OTA upload", false);
+  };
+  xhr.send(file);
 });

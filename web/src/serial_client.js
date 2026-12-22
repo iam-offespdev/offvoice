@@ -19,7 +19,24 @@ export class VoiceStudioSerial {
       throw new Error("Web Serial API requires Chrome or Edge on desktop.");
     }
     this.port = await navigator.serial.requestPort();
-    await this.port.open({ baudRate });
+    try {
+      await this.port.open({ baudRate });
+    } catch (e) {
+      const msg = String(e?.message || e);
+      if (/already open/i.test(msg)) {
+        try {
+          await this.port.close();
+          await new Promise((r) => setTimeout(r, 250));
+          await this.port.open({ baudRate });
+        } catch (retryErr) {
+          throw new Error("Port is already open in another tab or Web Flasher. Wait 2 seconds, close extra tabs, or unplug/replug USB.");
+        }
+      } else if (/failed to open serial port/i.test(msg) || /busy/i.test(msg)) {
+        throw new Error("Port busy — close any other Chrome tab / serial monitor using this ESP32-S3, or unplug & replug USB.");
+      } else {
+        throw e;
+      }
+    }
     this._running = true;
     this.writer = this.port.writable.getWriter();
     this._readLoop();

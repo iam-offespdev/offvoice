@@ -2,16 +2,17 @@
   "builds": [
     {
       "id": "voicestudio-s3-hiesp",
-      "name": "OffVoice S3 — Hi ESP",
+      "name": "OffVoice S3 — Hi ESP (OTA Ready)",
       "tag": "RECOMMENDED",
       "chip": "ESP32-S3",
       "version": "1.0.0",
-      "description": "100% offline speech recognition (WakeNet9 'Hi ESP' + MultiNet7 English with on-device G2P). Built-in Wi-Fi Web UI + USB Serial Studio. Default mic pins: BCLK=4, WS=5, DIN=6.",
+      "description": "100% offline speech recognition (WakeNet9 'Hi ESP' + MultiNet7 English) + 17 WLED effects + INMP441 music sync + Dual-Slot Wi-Fi OTA updates. Default mic pins: BCLK=4, WS=5, DIN=6.",
       "parts": [
         { "path": "bootloader.bin", "offset": 0 },
         { "path": "partition-table.bin", "offset": 32768 },
-        { "path": "esp_voice_studio.bin", "offset": 65536 },
-        { "path": "srmodels.bin", "offset": 2686976 }
+        { "path": "ota_data_initial.bin", "offset": 61440 },
+        { "path": "esp_voice_studio.bin", "offset": 131072 },
+        { "path": "srmodels.bin", "offset": 6422528 }
       ],
       "merged": "esp-voice-studio-merged.bin"
     }

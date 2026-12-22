@@ -5,6 +5,8 @@
 #include <string.h>
 #include "esp_http_server.h"
 #include "esp_log.h"
+#include "esp_ota_ops.h"
+#include "esp_partition.h"
 #include "esp_system.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
@@ -219,17 +221,135 @@ static esp_err_t post_reboot_handler(httpd_req_t *req)
     return ESP_OK;
 }
 
+static esp_err_t get_ota_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+
+    const esp_partition_t *running = esp_ota_get_running_partition();
+    const esp_partition_t *next = esp_ota_get_next_update_partition(NULL);
+
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "supported", next != NULL);
+    cJSON_AddStringToObject(resp, "fw_version", "1.0.0");
+    cJSON_AddStringToObject(resp, "running_partition", running ? running->label : "unknown");
+    cJSON_AddStringToObject(resp, "next_partition", next ? next->label : "");
+    cJSON_AddNumberToObject(resp, "max_size", next ? (double)next->size : 0);
+    char *out = cJSON_PrintUnformatted(resp);
+    cJSON_Delete(resp);
+    esp_err_t ret = httpd_resp_sendstr(req, out ? out : "{\"supported\":false}");
+    free(out);
+    return ret;
+}
+
+static esp_err_t post_ota_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+
+    const esp_partition_t *update_part = esp_ota_get_next_update_partition(NULL);
+    if (!update_part) {
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"no OTA partition slot (reflash merged OTA image via USB once)\"}");
+    }
+
+    if (req->content_len <= 0) {
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"empty firmware payload\"}");
+    }
+    if ((size_t)req->content_len > update_part->size) {
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"firmware binary larger than OTA slot\"}");
+    }
+
+    const size_t chunk_size = 4096;
+    char *buf = (char *)malloc(chunk_size);
+    if (!buf) {
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"out of memory\"}");
+    }
+
+    esp_ota_handle_t ota_handle = 0;
+    esp_err_t err = esp_ota_begin(update_part, OTA_WITH_SEQUENTIAL_WRITES, &ota_handle);
+    if (err != ESP_OK) {
+        free(buf);
+        char err_json[160];
+        snprintf(err_json, sizeof(err_json), "{\"ok\":false,\"error\":\"ota_begin failed: %s\"}", esp_err_to_name(err));
+        return httpd_resp_sendstr(req, err_json);
+    }
+
+    ESP_LOGI(TAG, "OTA started -> %s (%d bytes)", update_part->label, req->content_len);
+    size_t remaining = (size_t)req->content_len;
+    size_t written = 0;
+    bool first_chunk = true;
+
+    while (remaining > 0) {
+        size_t to_read = remaining > chunk_size ? chunk_size : remaining;
+        int r = httpd_req_recv(req, buf, to_read);
+        if (r == HTTPD_SOCK_ERR_TIMEOUT) {
+            continue;
+        }
+        if (r <= 0) {
+            err = ESP_FAIL;
+            break;
+        }
+        if (first_chunk) {
+            // Sanity check ESP32 image magic byte (0xE9)
+            if ((uint8_t)buf[0] != 0xE9) {
+                esp_ota_abort(ota_handle);
+                free(buf);
+                return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"invalid ESP32 app binary (missing 0xE9 header; upload esp_voice_studio.bin, not merged.bin)\"}");
+            }
+            first_chunk = false;
+        }
+        err = esp_ota_write(ota_handle, buf, (size_t)r);
+        if (err != ESP_OK) {
+            break;
+        }
+        written += (size_t)r;
+        remaining -= (size_t)r;
+    }
+
+    free(buf);
+
+    if (err != ESP_OK) {
+        esp_ota_abort(ota_handle);
+        char err_json[160];
+        snprintf(err_json, sizeof(err_json), "{\"ok\":false,\"error\":\"ota_write failed: %s\"}", esp_err_to_name(err));
+        return httpd_resp_sendstr(req, err_json);
+    }
+
+    err = esp_ota_end(ota_handle);
+    if (err != ESP_OK) {
+        char err_json[160];
+        snprintf(err_json, sizeof(err_json), "{\"ok\":false,\"error\":\"ota_end failed: %s\"}", esp_err_to_name(err));
+        return httpd_resp_sendstr(req, err_json);
+    }
+
+    err = esp_ota_set_boot_partition(update_part);
+    if (err != ESP_OK) {
+        char err_json[160];
+        snprintf(err_json, sizeof(err_json), "{\"ok\":false,\"error\":\"set_boot_partition failed: %s\"}", esp_err_to_name(err));
+        return httpd_resp_sendstr(req, err_json);
+    }
+
+    ESP_LOGI(TAG, "OTA complete! %u bytes written to %s. Rebooting...", (unsigned)written, update_part->label);
+    char ok_json[192];
+    snprintf(ok_json, sizeof(ok_json),
+             "{\"ok\":true,\"rebooting\":true,\"partition\":\"%s\",\"bytes\":%u}",
+             update_part->label, (unsigned)written);
+    httpd_resp_sendstr(req, ok_json);
+    xTaskCreate(reboot_task, "vs_reboot", 2048, NULL, 2, NULL);
+    return ESP_OK;
+}
+
 esp_err_t web_server_start(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 16;
+    cfg.max_uri_handlers = 20;
     cfg.lru_purge_enable = true;
     cfg.keep_alive_enable = true;
     cfg.keep_alive_idle = 10;
     cfg.keep_alive_interval = 3;
     cfg.keep_alive_count = 3;
     cfg.task_priority = 6;
-    cfg.recv_wait_timeout = 5;
+    cfg.recv_wait_timeout = 10;
     cfg.send_wait_timeout = 5;
     cfg.stack_size = 8192;
 
@@ -250,6 +370,8 @@ esp_err_t web_server_start(void)
         { "/api/test",   HTTP_POST,    post_test_handler,   NULL },
         { "/api/reset",  HTTP_POST,    post_reset_handler,  NULL },
         { "/api/reboot", HTTP_POST,    post_reboot_handler, NULL },
+        { "/api/ota",    HTTP_GET,     get_ota_handler,     NULL },
+        { "/api/ota",    HTTP_POST,    post_ota_handler,    NULL },
         { "/api/*",      HTTP_OPTIONS, options_handler,     NULL },
     };
 

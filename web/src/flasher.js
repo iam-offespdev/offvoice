@@ -108,6 +108,11 @@ export async function flashParts({ parts, baudrate = 921600, eraseAll = false, o
     try {
       await transport.disconnect();
     } catch (_) {}
+    try {
+      if (port && (port.readable || port.writable)) {
+        await port.close();
+      }
+    } catch (_) {}
   }
 }
 

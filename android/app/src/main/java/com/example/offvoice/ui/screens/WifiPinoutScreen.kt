@@ -1,5 +1,7 @@
 package com.example.offvoice.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
@@ -7,6 +9,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CloudUpload
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Visibility
@@ -37,7 +40,18 @@ fun WifiPinoutScreen(
     val configState by viewModel.editedConfig.collectAsState()
     val configLoadVersion by viewModel.configLoadVersion.collectAsState()
     val isSaving by viewModel.isSaving.collectAsState()
+    val otaInfo by viewModel.otaInfo.collectAsState()
+    val otaProgress by viewModel.otaProgress.collectAsState()
+    val isOtaUploading by viewModel.isOtaUploading.collectAsState()
     var showStaPass by remember { mutableStateOf(false) }
+
+    val otaPicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        if (uri != null) {
+            viewModel.uploadOtaFirmware(uri)
+        }
+    }
 
     val currentConfig = configState
 
@@ -222,6 +236,88 @@ fun WifiPinoutScreen(
                 )
             }
         }
+        }
+
+        // Wi-Fi OTA Firmware Update Card
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(crt.surface, RoundedCornerShape(14.dp))
+                .border(1.dp, crt.border, RoundedCornerShape(14.dp))
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "WI-FI OTA FIRMWARE UPDATE",
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = crt.accent
+                    )
+                    PhosphorChip(
+                        text = when {
+                            isOtaUploading -> "${(otaProgress * 100).toInt()}%"
+                            otaInfo?.supported == true -> "OTA READY"
+                            otaInfo != null -> "NO SLOT"
+                            else -> "IDLE"
+                        },
+                        color = when {
+                            isOtaUploading -> crt.warning
+                            otaInfo?.supported == true -> crt.accent
+                            otaInfo != null -> crt.danger
+                            else -> crt.muted
+                        }
+                    )
+                }
+
+                val info = otaInfo
+                Text(
+                    text = if (info != null && info.supported) {
+                        "Running: ${info.runningPartition} -> Target: ${info.nextPartition} | Max: ${String.format("%.1f", info.maxSize / 1048576f)} MB | FW v${info.fwVersion}"
+                    } else if (info != null) {
+                        "Old non-OTA partition table. Flash once via USB Web Flasher to enable Wi-Fi OTA."
+                    } else {
+                        "Upload esp_voice_studio.bin directly over Wi-Fi (auto-rollback enabled). Do NOT upload merged.bin."
+                    },
+                    fontSize = 11.sp,
+                    fontFamily = FontFamily.Monospace,
+                    color = crt.textSoft
+                )
+
+                if (isOtaUploading) {
+                    LinearProgressIndicator(
+                        progress = { otaProgress },
+                        color = crt.accent,
+                        trackColor = crt.console,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(6.dp)
+                    )
+                }
+
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    PhosphorButton(
+                        text = "Check Slot",
+                        icon = Icons.Default.Refresh,
+                        onClick = { viewModel.checkOtaInfo() },
+                        enabled = !isOtaUploading,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PhosphorButton(
+                        text = if (isOtaUploading) "Uploading..." else "Select .bin",
+                        icon = Icons.Default.CloudUpload,
+                        onClick = { otaPicker.launch(arrayOf("*/*")) },
+                        isPrimary = true,
+                        enabled = !isOtaUploading,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
+            }
         }
 
         // Default Wiring Reference Table Card

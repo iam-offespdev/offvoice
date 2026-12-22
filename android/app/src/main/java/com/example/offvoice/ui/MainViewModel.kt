@@ -1,5 +1,6 @@
 package com.example.offvoice.ui
 
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
@@ -28,6 +29,10 @@ class MainViewModel(
 
     val ledState: StateFlow<LedState?> = repository.ledState
     val ledLoadVersion: StateFlow<Int> = repository.ledLoadVersion
+
+    val otaInfo: StateFlow<OtaInfo?> = repository.otaInfo
+    val otaProgress: StateFlow<Float> = repository.otaProgress
+    val isOtaUploading: StateFlow<Boolean> = repository.isOtaUploading
 
     private val _isLedApplying = MutableStateFlow(false)
     val isLedApplying: StateFlow<Boolean> = _isLedApplying.asStateFlow()
@@ -321,6 +326,34 @@ class MainViewModel(
 
     fun clearEvents() {
         repository.clearEvents()
+    }
+
+    fun checkOtaInfo() {
+        viewModelScope.launch {
+            repository.fetchOtaInfo().onSuccess { info ->
+                _userMessage.value = if (info.supported) {
+                    "OTA ready (${info.runningPartition} -> ${info.nextPartition})"
+                } else {
+                    "Reflash once via USB to enable OTA partitions"
+                }
+            }.onFailure { err ->
+                _userMessage.value = "OTA check failed: ${err.localizedMessage}"
+            }
+        }
+    }
+
+    fun uploadOtaFirmware(uri: Uri) {
+        viewModelScope.launch {
+            repository.uploadOtaFirmware(uri).onSuccess { res ->
+                if (res.ok) {
+                    _userMessage.value = "OTA complete! Flashing ${res.partition} & rebooting..."
+                } else {
+                    _userMessage.value = "OTA failed: ${res.error ?: "unknown error"}"
+                }
+            }.onFailure { err ->
+                _userMessage.value = "OTA error: ${err.localizedMessage}"
+            }
+        }
     }
 
     class Factory(private val repository: AppRepository) : ViewModelProvider.Factory {

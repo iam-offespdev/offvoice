@@ -423,6 +423,33 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
             </div>
           </div>
 
+          <div class="surface-card" style="margin-top:16px">
+            <div class="row-between" style="margin-bottom:12px">
+              <div>
+                <div class="card-label mono">WI-FI OTA FIRMWARE UPDATE</div>
+                <div class="card-subtext">Push <code>esp_voice_studio.bin</code> directly to an ESP32-S3 over Wi-Fi (dual-slot OTA with auto-rollback).</div>
+              </div>
+              <span id="webOtaBadge" class="badge-subtle mono">IDLE</span>
+            </div>
+            <div class="fields-grid">
+              <div>
+                <label for="otaHostInput">Device IP / URL</label>
+                <input id="otaHostInput" value="http://192.168.4.1" placeholder="http://192.168.1.45" />
+              </div>
+              <div>
+                <label for="otaBinInput">App Binary (esp_voice_studio.bin)</label>
+                <input id="otaBinInput" type="file" accept=".bin" />
+              </div>
+            </div>
+            <div class="inline-actions" style="margin-top:12px">
+              <button id="btnWebOtaCheck" class="btn ghost btn-sm">Check OTA Slot</button>
+              <button id="btnWebOtaUpload" class="btn primary btn-sm">Upload &amp; Flash OTA</button>
+              <a class="btn ghost btn-sm" href="./firmware/esp_voice_studio.bin" download="esp_voice_studio.bin">Download Latest App .bin</a>
+            </div>
+            <div class="progress-bar" style="margin-top:12px"><div id="webOtaFill" class="progress-fill"></div></div>
+            <div id="webOtaStatus" class="card-subtext mono" style="margin-top:6px">Ready. Remember: upload <b>esp_voice_studio.bin</b> (app only), NOT merged.bin.</div>
+          </div>
+
           <div class="surface-card apk-banner">
             <div class="apk-info">
               <span class="eyebrow mono">ANDROID COMPANION APP</span>

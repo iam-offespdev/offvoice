@@ -261,6 +261,19 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
           </div>
           <div class="hint">Avoid GPIOs 26&ndash;37. Click <b>Save &amp; Apply Live</b> in header to persist LED strip config across reboots.</div>
         </div>
+        <div class="card" style="margin-top:16px">
+          <div class="rb" style="margin-bottom:10px">
+            <div><div class="ct mono">OTA FIRMWARE UPDATE</div><div class="hint" style="margin:2px 0 0">Upload <code>esp_voice_studio.bin</code> over Wi-Fi (no USB cable needed). Auto-rollback enabled.</div></div>
+            <span id="otaBadge" class="pill mono">Checking...</span>
+          </div>
+          <div id="otaInfo" class="hint mono" style="margin:0 0 10px">Partition: -</div>
+          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+            <input id="otaFile" type="file" accept=".bin" style="max-width:300px">
+            <button id="otaBtn" class="btn pr" onclick="uploadOta()">Upload &amp; Flash OTA</button>
+          </div>
+          <div class="bar" style="margin-top:10px;height:8px"><div id="otaFill"></div></div>
+          <div id="otaMsg" class="hint mono" style="margin-top:6px"></div>
+        </div>
       </div>
     </div>
   </div>
@@ -431,7 +444,43 @@ async function pollEvents(){
     $('evList').innerHTML=arr.map(e=>`<div class="ev ${esc(e.kind)}"><div><span class="k">${esc(e.kind)}</span><b>${esc(e.text||'')}</b></div><div class="mono" style="font-size:11px;color:var(--mu)">${e.prob?Math.round(e.prob*100)+'% ':''}${Math.round(e.ts_ms/1000)}s</div></div>`).join('')||'<div class="hint">No events yet.</div>';
   }catch(e){}
 }
-loadConfig();pollStatus();pollEvents();
+async function loadOta(){
+  try{
+    const r=await fetch('/api/ota');const d=await r.json();
+    const b=$('otaBadge'),info=$('otaInfo'),btn=$('otaBtn');
+    if(d.supported){
+      b.textContent='OTA Ready';b.className='pill mono on';
+      info.textContent=`Running: ${d.running_partition} | Target: ${d.next_partition} | Max: ${(d.max_size/1048576).toFixed(1)} MB | FW v${d.fw_version}`;
+      if(btn)btn.disabled=false;
+    }else{
+      b.textContent='USB Reflash Needed';b.className='pill mono listen';
+      info.textContent='Device uses non-OTA partition table. Flash once via USB Web Flasher to enable OTA.';
+      if(btn)btn.disabled=true;
+    }
+  }catch(e){}
+}
+function uploadOta(){
+  const inp=$('otaFile'),f=inp&&inp.files?inp.files[0]:null;
+  if(!f){toast('Select esp_voice_studio.bin first',false);return}
+  if(/merged/i.test(f.name)){toast('Upload esp_voice_studio.bin, NOT merged.bin!',false);return}
+  if(!confirm(`Flash ${f.name} (${Math.round(f.size/1024)} KB) over Wi-Fi OTA and reboot?`))return;
+  const btn=$('otaBtn'),fill=$('otaFill'),msg=$('otaMsg');
+  btn.disabled=true;fill.style.width='0%';msg.textContent='Uploading firmware...';
+  const xhr=new XMLHttpRequest();
+  xhr.open('POST','/api/ota',true);
+  xhr.setRequestHeader('Content-Type','application/octet-stream');
+  xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);fill.style.width=p+'%';msg.textContent=`Uploading: ${p}% (${Math.round(e.loaded/1024)}/${Math.round(e.total/1024)} KB)`}};
+  xhr.onload=()=>{
+    try{
+      const d=JSON.parse(xhr.responseText);
+      if(d.ok){fill.style.width='100%';msg.textContent=`Success! Written to ${d.partition}. Rebooting... reloading in 8s`;toast('OTA update complete! Rebooting...');setTimeout(()=>location.reload(),8000)}
+      else{msg.textContent='Error: '+(d.error||'OTA failed');toast('OTA failed',false);btn.disabled=false}
+    }catch(e){msg.textContent='Invalid response from device';btn.disabled=false}
+  };
+  xhr.onerror=()=>{msg.textContent='Network error during upload';toast('Upload error',false);btn.disabled=false};
+  xhr.send(f);
+}
+loadConfig();loadOta();pollStatus();pollEvents();
 setInterval(pollStatus,250);setInterval(pollEvents,2500);
 </script>
 </body>
