@@ -9,6 +9,7 @@
 #include "esp_log.h"
 #include "esp_check.h"
 #include "esp_rom_sys.h"
+#include "esp_timer.h"
 #include "driver/i2s_std.h"
 #include "driver/gpio.h"
 #include "cJSON.h"
@@ -26,6 +27,8 @@ static int s_din_pin = 6;
 static volatile int s_gain_pct = 120;
 static volatile float s_last_rms = 0.0f;
 static mic_diag_t s_last_diag;
+static mic_audio_bands_t s_audio_bands = {0};
+static portMUX_TYPE s_bands_spinlock = portMUX_INITIALIZER_UNLOCKED;
 
 static i2s_std_slot_config_t make_slot_cfg(i2s_std_slot_mask_t mask)
 {
@@ -97,6 +100,15 @@ void mic_i2s_set_gain_pct(int gain_pct)
 float mic_i2s_get_rms(void)
 {
     return s_last_rms;
+}
+
+void mic_i2s_get_audio_bands(mic_audio_bands_t *out)
+{
+    if (!out) return;
+    portENTER_CRITICAL(&s_bands_spinlock);
+    *out = s_audio_bands;
+    s_audio_bands.beat = false; // consume beat pulse on read
+    portEXIT_CRITICAL(&s_bands_spinlock);
 }
 
 void mic_i2s_get_pins(int *bclk_pin, int *ws_pin, int *din_pin)
@@ -192,6 +204,10 @@ esp_err_t mic_i2s_read(int16_t *pcm, size_t samples, uint32_t timeout_ms)
     int32_t rmin = INT32_MAX, rmax = INT32_MIN;
     int16_t pmin = INT16_MAX, pmax = INT16_MIN;
     double sum_sq = 0.0;
+    double bass_sq = 0.0, mid_sq = 0.0, treb_sq = 0.0;
+    static float lp1 = 0.0f, lp2 = 0.0f;
+    static float bass_avg = 120.0f, env_peak = 300.0f;
+    static int64_t last_beat_us = 0;
     int zeros = 0;
 
     for (size_t i = 0; i < samples; i++) {
@@ -210,10 +226,61 @@ esp_err_t mic_i2s_read(int16_t *pcm, size_t samples, uint32_t timeout_ms)
 
         if (pcm[i] < pmin) pmin = pcm[i];
         if (pcm[i] > pmax) pmax = pcm[i];
-        sum_sq += (double)sample * (double)sample;
+        float xf = (float)sample;
+        sum_sq += (double)xf * (double)xf;
+
+        // 16kHz 3-band split: lp1 (~250Hz), lp2 (~2500Hz)
+        lp1 += 0.09f * (xf - lp1);
+        lp2 += 0.625f * (xf - lp2);
+        float bass_s = lp1;
+        float mid_s = lp2 - lp1;
+        float treb_s = xf - lp2;
+        bass_sq += (double)bass_s * (double)bass_s;
+        mid_sq += (double)mid_s * (double)mid_s;
+        treb_sq += (double)treb_s * (double)treb_s;
     }
 
     float rms = (float)sqrt(sum_sq / (double)samples);
+    float bass_rms = (float)sqrt(bass_sq / (double)samples);
+    float mid_rms = (float)sqrt(mid_sq / (double)samples);
+    float treb_rms = (float)sqrt(treb_sq / (double)samples);
+
+    // Adaptive AGC peak follower for 0..255 normalization
+    if (rms > env_peak) {
+        env_peak = env_peak * 0.6f + rms * 0.4f;
+    } else {
+        env_peak = env_peak * 0.992f + rms * 0.008f;
+    }
+    if (env_peak < 250.0f) env_peak = 250.0f;
+
+    float inv_scale = 255.0f / env_peak;
+    int v_vol = (int)(rms * inv_scale);
+    int v_bass = (int)(bass_rms * inv_scale * 1.35f);
+    int v_mid = (int)(mid_rms * inv_scale * 1.25f);
+    int v_treb = (int)(treb_rms * inv_scale * 1.50f);
+    if (v_vol > 255) v_vol = 255;
+    if (v_bass > 255) v_bass = 255;
+    if (v_mid > 255) v_mid = 255;
+    if (v_treb > 255) v_treb = 255;
+
+    // Beat detector with 130ms refractory period
+    bass_avg = bass_avg * 0.92f + bass_rms * 0.08f;
+    int64_t now_us = esp_timer_get_time();
+    bool beat = false;
+    if (bass_rms > bass_avg * 1.45f && bass_rms > 160.0f && (now_us - last_beat_us) > 130000LL) {
+        beat = true;
+        last_beat_us = now_us;
+    }
+
+    portENTER_CRITICAL(&s_bands_spinlock);
+    s_audio_bands.vol = (uint8_t)v_vol;
+    s_audio_bands.bass = (uint8_t)v_bass;
+    s_audio_bands.mid = (uint8_t)v_mid;
+    s_audio_bands.treble = (uint8_t)v_treb;
+    if (beat) s_audio_bands.beat = true;
+    s_audio_bands.raw_rms = rms;
+    portEXIT_CRITICAL(&s_bands_spinlock);
+
     s_last_rms = rms;
     s_last_diag.raw_min = rmin;
     s_last_diag.raw_max = rmax;

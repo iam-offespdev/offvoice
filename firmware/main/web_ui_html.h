@@ -105,6 +105,7 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
       <button class="tab" onclick="showTab('hw',this,'Audio &amp; Detection','Tune I2S microphone pins, gain, timeout and confidence threshold')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg><span>Audio &amp; SR</span><span class="idx mono">02</span></button>
       <button class="tab" onclick="showTab('wifi',this,'Wi-Fi Network','Configure SoftAP hotspot and home router credentials')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/></svg><span>Wi-Fi</span><span class="idx mono">03</span></button>
       <button class="tab" onclick="showTab('logs',this,'Live Events','Real-time wake word, command detection and confidence history')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg><span>Live Events</span><span class="idx mono">04</span></button>
+      <button class="tab" onclick="showTab('led',this,'WLED &amp; Music Sync','Customizable WS2812 strip, 17 effects and real-time audio reactive sync');loadLed()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2Z"/></svg><span>LED &amp; Music</span><span class="idx mono">05</span></button>
     </nav>
     <div class="sbf">
       <div class="spec">
@@ -233,6 +234,34 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
           <div id="evList" class="evs"></div>
         </div>
       </div>
+
+      <div id="tab-led" class="panel">
+        <div class="card">
+          <div class="rb">
+            <div><div class="clbl mono">WLED EFFECTS &amp; MUSIC SYNC</div><div class="csub">Customize strip GPIO, LED count (1&ndash;300), effects and INMP441 audio reactive sync</div></div>
+            <div class="row">
+              <button id="l_pwr_btn" class="btn ok sm" onclick="toggleLedPower()">Power: OFF</button>
+              <button class="btn pri sm" onclick="applyLed()">Apply Live</button>
+            </div>
+          </div>
+          <div class="gt mono">STRIP HARDWARE</div>
+          <div class="fg">
+            <div><label>Strip Data GPIO</label><input id="l_pin" type="number" min="0" max="48"></div>
+            <div><label>LED Count (1-300)</label><input id="l_num" type="number" min="1" max="300"></div>
+            <div><label>Effect Mode</label><select id="l_fx" onchange="applyLed()"></select></div>
+            <div><label>Primary Color</label><input id="l_col" type="color" value="#00ff88" oninput="applyLed()"></div>
+          </div>
+          <div class="gt mono">EFFECT PARAMETERS &amp; MUSIC SYNC</div>
+          <div class="fg">
+            <div><label>Brightness (0-255)</label><input id="l_bri" type="range" min="0" max="255" oninput="applyLed()"></div>
+            <div><label>Speed (0-255)</label><input id="l_spd" type="range" min="0" max="255" oninput="applyLed()"></div>
+            <div><label>Intensity (0-255)</label><input id="l_int" type="range" min="0" max="255" oninput="applyLed()"></div>
+            <div><label>Music Sync (Modulate)</label><select id="l_ms" onchange="applyLed()"><option value="false">Disabled</option><option value="true">Enabled (Audio Reactive)</option></select></div>
+            <div><label>Music Gain (%)</label><input id="l_mg" type="number" min="10" max="400" value="100"></div>
+          </div>
+          <div class="hint">Avoid GPIOs 26&ndash;37. Click <b>Save &amp; Apply Live</b> in header to persist LED strip config across reboots.</div>
+        </div>
+      </div>
     </div>
   </div>
 </div>
@@ -269,7 +298,9 @@ function renderBars(){
 }
 function drawGraph(v){micBuf.push(v);if(micBuf.length>60)micBuf.shift();micPk=v>micPk?v:Math.max(0,micPk*.96);renderBars()}
 try{setTheme(localStorage.getItem('vs_crt_theme')||'green')}catch(_){setTheme('green')}
-const TYPES=[['gpio_high','GPIO HIGH'],['gpio_low','GPIO LOW'],['gpio_toggle','GPIO TOGGLE'],['gpio_pulse','GPIO PULSE'],['pwm','LED PWM (%)'],['servo','Servo Angle'],['buzzer','Buzzer Beep'],['rgb','WS2812 RGB'],['log_only','Log Only']];
+const FX_NAMES=['Solid','Blink','Breathe','Color Wipe','Rainbow','Rainbow Cycle','Theater Chase','Scanner','Comet','Fire 2012','Sparkle','Twinkle','Color Waves','Music: VU Meter','Music: Bass Pulse','Music: Freq Spectrum','Music: Beat Strobe'];
+const TYPES=[['gpio_high','GPIO HIGH'],['gpio_low','GPIO LOW'],['gpio_toggle','GPIO TOGGLE'],['gpio_pulse','GPIO PULSE'],['pwm','LED PWM (%)'],['servo','Servo Angle'],['buzzer','Buzzer Beep'],['rgb','WS2812 RGB'],['wled','WLED Effect'],['log_only','Log Only']];
+let ledState={power:false,pin:48,num_leds:1,brightness:140,effect:5,speed:128,intensity:128,r:0,g:255,b:136,music_sync:false,music_gain:100};
 function toast(msg,ok=true){const t=$('toast'),p=gpal();t.textContent=msg;t.style.borderColor=ok?p.ac:p.dg;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',3200)}
 function showTab(name,el,ti,de){
   document.querySelectorAll('.panel').forEach(p=>p.classList.remove('active'));
@@ -287,7 +318,12 @@ function paramHtml(i,a){
   if(a.type==='buzzer')return `<div class="mini">${pin}${pf('Freq Hz',`<input type="number" min="100" max="10000" value="${a.freq_hz??2000}" oninput="updAct(${i},'freq_hz',this.value)">`)}${pf('Time ms',`<input type="number" min="20" max="5000" value="${a.duration_ms??200}" oninput="updAct(${i},'duration_ms',this.value)">`)}</div>`;
   if(a.type==='rgb'){
     const hex='#'+[a.r||0,a.g||0,a.b||0].map(x=>Math.max(0,Math.min(255,+x||0)).toString(16).padStart(2,'0')).join('');
-    return `<div class="mini">${pin}${pf('Color',`<input type="color" value="${hex}" oninput="updColor(${i},this.value)">`)}${pf('LEDs',`<input type="number" min="1" max="64" value="${a.num_leds??1}" oninput="updAct(${i},'num_leds',this.value)">`)}</div>`;
+    return `<div class="mini">${pin}${pf('Color',`<input type="color" value="${hex}" oninput="updColor(${i},this.value)">`)}${pf('LEDs',`<input type="number" min="1" max="300" value="${a.num_leds??1}" oninput="updAct(${i},'num_leds',this.value)">`)}</div>`;
+  }
+  if(a.type==='wled'){
+    const hex='#'+[a.r||0,a.g||0,a.b||0].map(x=>Math.max(0,Math.min(255,+x||0)).toString(16).padStart(2,'0')).join('');
+    const opts=FX_NAMES.map((n,idx)=>`<option value="${idx}" ${(a.effect??0)===idx?'selected':''}>${n}</option>`).join('');
+    return `<div class="mini">${pf('Effect',`<select onchange="updAct(${i},'effect',this.value)">${opts}</select>`)}${pf('Bri',`<input type="number" min="0" max="255" value="${a.value??160}" oninput="updAct(${i},'value',this.value)">`)}${pf('Color',`<input type="color" value="${hex}" oninput="updColor(${i},this.value)">`)}${pf('Sync',`<input type="checkbox" ${a.music_sync?'checked':''} onchange="cfg.commands[${i}].action.music_sync=this.checked">`)}</div>`;
   }
   return `<div class="mini">${pin}</div>`;
 }
@@ -305,9 +341,31 @@ function addCmd(){
   if(!cfg)return;
   if((cfg.commands||[]).length>=MAX_C){toast('Maximum 32 commands allowed',false);return}
   const mx=(cfg.commands||[]).reduce((m,c)=>Math.max(m,c.id||0),0);
-  cfg.commands.push({id:mx+1,phrase:'new command',enabled:true,action:{type:'gpio_toggle',pin:2,value:100,angle:90,freq_hz:2000,duration_ms:250,r:0,g:255,b:0,num_leds:1}});
+  cfg.commands.push({id:mx+1,phrase:'new command',enabled:true,action:{type:'gpio_toggle',pin:2,value:100,angle:90,freq_hz:2000,duration_ms:250,r:0,g:255,b:0,num_leds:1,effect:0,speed:128,intensity:128,music_sync:false}});
   renderCmds();
 }
+function fillLedForm(l){
+  if(!l)return;ledState=Object.assign({},ledState,l);
+  const fxSel=$('l_fx');if(fxSel&&!fxSel.options.length){fxSel.innerHTML=FX_NAMES.map((n,idx)=>`<option value="${idx}">${n}</option>`).join('')}
+  $('l_pin').value=l.pin??48;$('l_num').value=l.num_leds??1;$('l_fx').value=l.effect??5;
+  $('l_bri').value=l.brightness??140;$('l_spd').value=l.speed??128;$('l_int').value=l.intensity??128;
+  $('l_ms').value=String(!!l.music_sync);$('l_mg').value=l.music_gain??100;
+  $('l_col').value='#'+[l.r||0,l.g||255,l.b||136].map(x=>Math.max(0,Math.min(255,+x||0)).toString(16).padStart(2,'0')).join('');
+  const pb=$('l_pwr_btn');if(pb){pb.textContent='Power: '+(l.power?'ON':'OFF');pb.className='btn sm '+(l.power?'ok':'dng')}
+}
+async function loadLed(){try{const r=await fetch('/api/led');const d=await r.json();fillLedForm(d)}catch(e){}}
+async function applyLed(){
+  const hex=$('l_col').value||'#00ff88';
+  ledState.pin=+$('l_pin').value;ledState.num_leds=+$('l_num').value;ledState.effect=+$('l_fx').value;
+  ledState.brightness=+$('l_bri').value;ledState.speed=+$('l_spd').value;ledState.intensity=+$('l_int').value;
+  ledState.r=parseInt(hex.slice(1,3),16)||0;ledState.g=parseInt(hex.slice(3,5),16)||0;ledState.b=parseInt(hex.slice(5,7),16)||0;
+  ledState.music_sync=$('l_ms').value==='true';ledState.music_gain=+$('l_mg').value;
+  try{
+    const r=await fetch('/api/led',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(ledState)});
+    const d=await r.json();if(!d.ok)toast('LED error: '+(d.error||'failed'),false);
+  }catch(e){}
+}
+function toggleLedPower(){ledState.power=!ledState.power;const pb=$('l_pwr_btn');if(pb){pb.textContent='Power: '+(ledState.power?'ON':'OFF');pb.className='btn sm '+(ledState.power?'ok':'dng')}applyLed()}
 function fillForms(){
   $('devTitle').textContent=cfg.device_name||'OffVoice S3';
   $('f_dev').value=cfg.device_name||'';
@@ -316,6 +374,7 @@ function fillForms(){
   $('f_cont').value=String(cfg.sr.continuous);$('f_sled').value=cfg.sr.status_led_pin;$('f_stype').value=cfg.sr.status_led_type;
   $('f_ap_ssid').value=cfg.wifi.ap_ssid||'';$('f_ap_pass').value=cfg.wifi.ap_pass||'';
   $('f_sta_ssid').value=cfg.wifi.sta_ssid||'';$('f_sta_pass').value=cfg.wifi.sta_pass||'';
+  if(cfg.led)fillLedForm(Object.assign({},cfg.led,{power:ledState.power}));
   renderCmds();
 }
 function collectForms(){
@@ -323,6 +382,8 @@ function collectForms(){
   cfg.mic={bclk:+$('f_bclk').value,ws:+$('f_ws').value,din:+$('f_din').value,gain_pct:+$('f_gain').value};
   cfg.sr={listen_timeout_ms:+$('f_timeout').value,min_prob:+$('f_prob').value,continuous:$('f_cont').value==='true',status_led_pin:+$('f_sled').value,status_led_type:$('f_stype').value};
   cfg.wifi={ap_ssid:$('f_ap_ssid').value.trim(),ap_pass:$('f_ap_pass').value,sta_ssid:$('f_sta_ssid').value.trim(),sta_pass:$('f_sta_pass').value};
+  const hex=$('l_col').value||'#00ff88';
+  cfg.led={pin:+$('l_pin').value,num_leds:+$('l_num').value,brightness:+$('l_bri').value,effect:+$('l_fx').value,speed:+$('l_spd').value,intensity:+$('l_int').value,r:parseInt(hex.slice(1,3),16)||0,g:parseInt(hex.slice(3,5),16)||0,b:parseInt(hex.slice(5,7),16)||0,music_sync:$('l_ms').value==='true',music_gain:+$('l_mg').value};
 }
 async function loadConfig(){try{const r=await fetch('/api/config');cfg=await r.json();fillForms()}catch(e){toast('Failed to load config',false)}}
 async function saveConfig(){

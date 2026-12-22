@@ -11,6 +11,7 @@
 
 #include "config_store.h"
 #include "action_engine.h"
+#include "wled_fx.h"
 #include "sr_engine.h"
 #include "web_server.h"
 #include "serial_bridge.h"
@@ -169,6 +170,25 @@ void app_main(void)
     vs_config_t *cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
     ESP_ERROR_CHECK(cfg ? ESP_OK : ESP_ERR_NO_MEM);
     config_store_get(cfg);
+
+    wled_fx_state_t led_init = {
+        .power = false,
+        .pin = cfg->led_pin,
+        .num_leds = cfg->led_count,
+        .brightness = (uint8_t)cfg->led_brightness,
+        .effect = (uint8_t)cfg->led_effect,
+        .speed = (uint8_t)cfg->led_speed,
+        .intensity = (uint8_t)cfg->led_intensity,
+        .r = (uint8_t)cfg->led_r,
+        .g = (uint8_t)cfg->led_g,
+        .b = (uint8_t)cfg->led_b,
+        .r2 = 0,
+        .g2 = 100,
+        .b2 = 255,
+        .music_sync = cfg->led_music_sync,
+        .music_gain = cfg->led_music_gain,
+    };
+    ESP_ERROR_CHECK(wled_fx_init(&led_init));
 
     wifi_init_apsta(cfg);
     free(cfg);

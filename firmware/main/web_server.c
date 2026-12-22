@@ -12,6 +12,7 @@
 
 #include "config_store.h"
 #include "action_engine.h"
+#include "wled_fx.h"
 #include "sr_engine.h"
 #include "mic_i2s.h"
 #include "web_ui_html.h"
@@ -158,6 +159,41 @@ static esp_err_t mic_test_handler(httpd_req_t *req)
     return ret;
 }
 
+static esp_err_t get_led_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    char *s = wled_fx_get_state_json_alloc();
+    if (!s) return httpd_resp_send_500(req);
+    esp_err_t ret = httpd_resp_sendstr(req, s);
+    free(s);
+    return ret;
+}
+
+static esp_err_t post_led_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+
+    char *body = read_req_body_alloc(req, 2048);
+    if (!body) {
+        return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"invalid body\"}");
+    }
+
+    char err_buf[128] = {0};
+    esp_err_t err = wled_fx_apply_json(body, err_buf, sizeof(err_buf));
+    free(body);
+
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "ok", err == ESP_OK);
+    if (err != ESP_OK) cJSON_AddStringToObject(resp, "error", err_buf);
+    char *out = cJSON_PrintUnformatted(resp);
+    cJSON_Delete(resp);
+    esp_err_t ret = httpd_resp_sendstr(req, out ? out : "{\"ok\":false}");
+    free(out);
+    return ret;
+}
+
 static esp_err_t post_reset_handler(httpd_req_t *req)
 {
     set_cors(req);
@@ -209,6 +245,8 @@ esp_err_t web_server_start(void)
         { "/api/mic_test", HTTP_GET,     mic_test_handler,    NULL },
         { "/api/config",   HTTP_GET,     get_config_handler,  NULL },
         { "/api/config", HTTP_POST,    post_config_handler, NULL },
+        { "/api/led",    HTTP_GET,     get_led_handler,     NULL },
+        { "/api/led",    HTTP_POST,    post_led_handler,    NULL },
         { "/api/test",   HTTP_POST,    post_test_handler,   NULL },
         { "/api/reset",  HTTP_POST,    post_reset_handler,  NULL },
         { "/api/reboot", HTTP_POST,    post_reboot_handler, NULL },

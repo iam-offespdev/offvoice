@@ -9,6 +9,7 @@
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "led_strip.h"
+#include "wled_fx.h"
 
 static const char *TAG = "ACTION_ENG";
 
@@ -212,7 +213,8 @@ esp_err_t action_engine_execute(const vs_action_t *a)
         ESP_LOGI(TAG, "Action: log_only");
         return ESP_OK;
     }
-    if (!config_store_is_safe_gpio(a->pin)) {
+    bool is_wled = (strcmp(a->type, "wled") == 0);
+    if (!(is_wled && a->pin < 0) && !config_store_is_safe_gpio(a->pin)) {
         ESP_LOGW(TAG, "Refused unsafe GPIO %d", a->pin);
         return ESP_ERR_INVALID_ARG;
     }
@@ -291,17 +293,54 @@ esp_err_t action_engine_execute(const vs_action_t *a)
             ESP_LOGI(TAG, "BUZZER GPIO %d -> %dHz %dms", a->pin, freq, dur);
         }
     } else if (strcmp(a->type, "rgb") == 0) {
-        int n = a->num_leds > 0 ? a->num_leds : 1;
-        led_strip_handle_t strip = get_strip_handle(a->pin, n);
-        if (!strip) {
-            ret = ESP_FAIL;
+        wled_fx_state_t st;
+        wled_fx_get_state(&st);
+        if (a->pin == st.pin) {
+            // Route through wled_fx so only one RMT owner uses this GPIO
+            st.power = (a->r > 0 || a->g > 0 || a->b > 0);
+            st.effect = WLED_FX_SOLID;
+            st.brightness = 255;
+            st.r = (uint8_t)a->r;
+            st.g = (uint8_t)a->g;
+            st.b = (uint8_t)a->b;
+            if (a->num_leds > 0) st.num_leds = a->num_leds;
+            st.music_sync = false;
+            wled_fx_set_state(&st);
+            ESP_LOGI(TAG, "RGB(WLED) GPIO %d -> #%02X%02X%02X", st.pin, a->r, a->g, a->b);
         } else {
-            for (int i = 0; i < n; i++) {
-                led_strip_set_pixel(strip, (uint32_t)i, (uint32_t)a->r, (uint32_t)a->g, (uint32_t)a->b);
+            int n = a->num_leds > 0 ? a->num_leds : 1;
+            led_strip_handle_t strip = get_strip_handle(a->pin, n);
+            if (!strip) {
+                ret = ESP_FAIL;
+            } else {
+                for (int i = 0; i < n; i++) {
+                    led_strip_set_pixel(strip, (uint32_t)i, (uint32_t)a->r, (uint32_t)a->g, (uint32_t)a->b);
+                }
+                ret = led_strip_refresh(strip);
+                ESP_LOGI(TAG, "RGB GPIO %d (%d LEDs) -> #%02X%02X%02X", a->pin, n, a->r, a->g, a->b);
             }
-            ret = led_strip_refresh(strip);
-            ESP_LOGI(TAG, "RGB GPIO %d (%d LEDs) -> #%02X%02X%02X", a->pin, n, a->r, a->g, a->b);
         }
+    } else if (is_wled) {
+        wled_fx_state_t st;
+        wled_fx_get_state(&st);
+        if (a->pin >= 0) st.pin = a->pin;
+        if (a->num_leds > 0) st.num_leds = a->num_leds;
+        st.power = (a->value > 0);
+        if (a->value > 0) {
+            st.brightness = (uint8_t)(a->value > 255 ? 255 : a->value);
+        }
+        st.effect = (uint8_t)(a->effect >= 0 && a->effect < WLED_FX_COUNT ? a->effect : 0);
+        st.speed = (uint8_t)(a->speed > 0 ? a->speed : 128);
+        st.intensity = (uint8_t)(a->intensity > 0 ? a->intensity : 128);
+        if (a->r > 0 || a->g > 0 || a->b > 0) {
+            st.r = (uint8_t)a->r;
+            st.g = (uint8_t)a->g;
+            st.b = (uint8_t)a->b;
+        }
+        st.music_sync = a->music_sync;
+        wled_fx_set_state(&st);
+        ESP_LOGI(TAG, "WLED GPIO %d (%d LEDs) -> fx=%s bri=%d music=%d",
+                 st.pin, st.num_leds, wled_fx_effect_name(st.effect), st.brightness, st.music_sync ? 1 : 0);
     } else {
         ESP_LOGW(TAG, "Unknown action type: %s", a->type);
         ret = ESP_ERR_NOT_SUPPORTED;
@@ -327,16 +366,21 @@ esp_err_t action_engine_test_json(const char *action_json, char *err_buf, size_t
         return ESP_ERR_INVALID_ARG;
     }
     strncpy(a.type, t->valuestring, sizeof(a.type) - 1);
+    bool is_wled = (strcmp(a.type, "wled") == 0);
     cJSON *v;
     a.pin = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "pin")) ? v->valueint : -1;
-    a.value = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "value")) ? v->valueint : 100;
+    a.value = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "value")) ? v->valueint : (is_wled ? 160 : 100);
     a.angle = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "angle")) ? v->valueint : 90;
     a.freq_hz = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "freq_hz")) ? v->valueint : 2000;
     a.duration_ms = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "duration_ms")) ? v->valueint : 200;
     a.r = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "r")) ? v->valueint : 0;
     a.g = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "g")) ? v->valueint : 0;
     a.b = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "b")) ? v->valueint : 0;
-    a.num_leds = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "num_leds")) ? v->valueint : 1;
+    a.num_leds = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "num_leds")) ? v->valueint : (is_wled ? 0 : 1);
+    a.effect = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "effect")) ? v->valueint : 0;
+    a.speed = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "speed")) ? v->valueint : 128;
+    a.intensity = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "intensity")) ? v->valueint : 128;
+    a.music_sync = cJSON_IsBool(v = cJSON_GetObjectItem(act, "music_sync")) && cJSON_IsTrue(v);
     cJSON_Delete(act);
 
     esp_err_t err = action_engine_execute(&a);
@@ -353,6 +397,9 @@ void action_engine_status_feedback(int mode)
     config_store_get_status_led(&led_pin, led_type, sizeof(led_type));
     if (led_pin < 0 || strcmp(led_type, "none") == 0) {
         return;
+    }
+    if (strcmp(led_type, "ws2812") == 0 && wled_fx_is_pin_active(led_pin)) {
+        return; // Don't clobber active WLED effect on the same pin
     }
 
     vs_action_t a;

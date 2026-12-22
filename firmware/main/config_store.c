@@ -64,7 +64,8 @@ bool config_store_sanitize_phrase(const char *in, char *out, size_t out_len)
 
 static void add_default_cmd(vs_config_t *c, int id, const char *phrase, const char *type,
                             int pin, int val, int angle, int freq, int dur,
-                            int r, int g, int b, int nleds)
+                            int r, int g, int b, int nleds,
+                            int effect, int speed, int intensity, bool music_sync)
 {
     if (c->command_count >= VS_MAX_COMMANDS) return;
     vs_command_t *cmd = &c->commands[c->command_count++];
@@ -81,6 +82,10 @@ static void add_default_cmd(vs_config_t *c, int id, const char *phrase, const ch
     cmd->action.g = g;
     cmd->action.b = b;
     cmd->action.num_leds = nleds;
+    cmd->action.effect = effect;
+    cmd->action.speed = speed;
+    cmd->action.intensity = intensity;
+    cmd->action.music_sync = music_sync;
 }
 
 static void load_defaults(vs_config_t *c)
@@ -106,19 +111,36 @@ static void load_defaults(vs_config_t *c)
     c->status_led_pin = 48;
     safe_copy(c->status_led_type, sizeof(c->status_led_type), "ws2812");
 
+    c->led_pin = 48;
+    c->led_count = 1;
+    c->led_brightness = 140;
+    c->led_effect = 5; // Rainbow Cycle
+    c->led_speed = 128;
+    c->led_intensity = 128;
+    c->led_r = 0;
+    c->led_g = 255;
+    c->led_b = 136;
+    c->led_music_sync = false;
+    c->led_music_gain = 100;
+
     c->command_count = 0;
-    add_default_cmd(c, 1,  "turn on the light",  "gpio_high",   2,  100, 0,   2000, 200, 0,   0,   0,   1);
-    add_default_cmd(c, 2,  "turn off the light", "gpio_low",    2,  0,   0,   2000, 200, 0,   0,   0,   1);
-    add_default_cmd(c, 3,  "toggle the light",   "gpio_toggle", 2,  0,   0,   2000, 200, 0,   0,   0,   1);
-    add_default_cmd(c, 4,  "turn on fan",        "gpio_high",   15, 100, 0,   2000, 200, 0,   0,   0,   1);
-    add_default_cmd(c, 5,  "turn off fan",       "gpio_low",    15, 0,   0,   2000, 200, 0,   0,   0,   1);
-    add_default_cmd(c, 6,  "open the door",      "servo",       14, 0,   120, 2000, 200, 0,   0,   0,   1);
-    add_default_cmd(c, 7,  "close the door",     "servo",       14, 0,   0,   2000, 200, 0,   0,   0,   1);
-    add_default_cmd(c, 8,  "play a beep",        "buzzer",      16, 0,   0,   2000, 250, 0,   0,   0,   1);
-    add_default_cmd(c, 9,  "turn on red",        "rgb",         48, 0,   0,   2000, 200, 255, 0,   0,   1);
-    add_default_cmd(c, 10, "turn on green",      "rgb",         48, 0,   0,   2000, 200, 0,   255, 0,   1);
-    add_default_cmd(c, 11, "turn on blue",       "rgb",         48, 0,   0,   2000, 200, 0,   0,   255, 1);
-    add_default_cmd(c, 12, "all lights off",     "rgb",         48, 0,   0,   2000, 200, 0,   0,   0,   1);
+    add_default_cmd(c, 1,  "turn on the light",  "gpio_high",   2,  100, 0,   2000, 200, 0,   0,   0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 2,  "turn off the light", "gpio_low",    2,  0,   0,   2000, 200, 0,   0,   0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 3,  "toggle the light",   "gpio_toggle", 2,  0,   0,   2000, 200, 0,   0,   0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 4,  "turn on fan",        "gpio_high",   15, 100, 0,   2000, 200, 0,   0,   0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 5,  "turn off fan",       "gpio_low",    15, 0,   0,   2000, 200, 0,   0,   0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 6,  "open the door",      "servo",       14, 0,   120, 2000, 200, 0,   0,   0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 7,  "close the door",     "servo",       14, 0,   0,   2000, 200, 0,   0,   0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 8,  "play a beep",        "buzzer",      16, 0,   0,   2000, 250, 0,   0,   0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 9,  "turn on red",        "rgb",         48, 0,   0,   2000, 200, 255, 0,   0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 10, "turn on green",      "rgb",         48, 0,   0,   2000, 200, 0,   255, 0,   1, 0, 128, 128, false);
+    add_default_cmd(c, 11, "turn on blue",       "rgb",         48, 0,   0,   2000, 200, 0,   0,   255, 1, 0, 128, 128, false);
+    add_default_cmd(c, 12, "all lights off",     "wled",        -1, 0,   0,   2000, 200, 0,   0,   0,   0, 0, 128, 128, false);
+    add_default_cmd(c, 13, "rainbow lights",     "wled",        -1, 160, 0,   2000, 200, 0,   255, 136, 0, 5, 150, 128, false);
+    add_default_cmd(c, 14, "fire effect",        "wled",        -1, 180, 0,   2000, 200, 255, 80,  0,   0, 9, 140, 180, false);
+    add_default_cmd(c, 15, "breathing light",    "wled",        -1, 150, 0,   2000, 200, 0,   180, 255, 0, 2, 100, 128, false);
+    add_default_cmd(c, 16, "music sync on",      "wled",        -1, 200, 0,   2000, 200, 0,   255, 136, 0, 15, 150, 160, true);
+    add_default_cmd(c, 17, "party mode",         "wled",        -1, 220, 0,   2000, 200, 255, 0,   180, 0, 14, 180, 200, true);
 }
 
 static cJSON *config_to_cjson(const vs_config_t *c)
@@ -145,6 +167,19 @@ static cJSON *config_to_cjson(const vs_config_t *c)
     cJSON_AddNumberToObject(sr, "status_led_pin", c->status_led_pin);
     cJSON_AddStringToObject(sr, "status_led_type", c->status_led_type);
 
+    cJSON *led = cJSON_AddObjectToObject(root, "led");
+    cJSON_AddNumberToObject(led, "pin", c->led_pin);
+    cJSON_AddNumberToObject(led, "num_leds", c->led_count);
+    cJSON_AddNumberToObject(led, "brightness", c->led_brightness);
+    cJSON_AddNumberToObject(led, "effect", c->led_effect);
+    cJSON_AddNumberToObject(led, "speed", c->led_speed);
+    cJSON_AddNumberToObject(led, "intensity", c->led_intensity);
+    cJSON_AddNumberToObject(led, "r", c->led_r);
+    cJSON_AddNumberToObject(led, "g", c->led_g);
+    cJSON_AddNumberToObject(led, "b", c->led_b);
+    cJSON_AddBoolToObject(led, "music_sync", c->led_music_sync);
+    cJSON_AddNumberToObject(led, "music_gain", c->led_music_gain);
+
     cJSON *cmds = cJSON_AddArrayToObject(root, "commands");
     for (int i = 0; i < c->command_count; i++) {
         const vs_command_t *cmd = &c->commands[i];
@@ -164,6 +199,10 @@ static cJSON *config_to_cjson(const vs_config_t *c)
         cJSON_AddNumberToObject(act, "g", cmd->action.g);
         cJSON_AddNumberToObject(act, "b", cmd->action.b);
         cJSON_AddNumberToObject(act, "num_leds", cmd->action.num_leds);
+        cJSON_AddNumberToObject(act, "effect", cmd->action.effect);
+        cJSON_AddNumberToObject(act, "speed", cmd->action.speed);
+        cJSON_AddNumberToObject(act, "intensity", cmd->action.intensity);
+        cJSON_AddBoolToObject(act, "music_sync", cmd->action.music_sync);
 
         cJSON_AddItemToArray(cmds, obj);
     }
@@ -187,16 +226,17 @@ static bool parse_action_obj(cJSON *act, vs_action_t *out, char *err_buf, size_t
     cJSON *pin = cJSON_GetObjectItem(act, "pin");
     out->pin = cJSON_IsNumber(pin) ? pin->valueint : -1;
 
-    if (strcmp(out->type, "log_only") != 0 && !config_store_is_safe_gpio(out->pin)) {
+    bool is_wled = (strcmp(out->type, "wled") == 0);
+    if (strcmp(out->type, "log_only") != 0 && !(is_wled && out->pin == -1) && !config_store_is_safe_gpio(out->pin)) {
         snprintf(err_buf, err_len, "unsafe or invalid GPIO pin %d (26-37 reserved for flash/PSRAM)", out->pin);
         return false;
     }
 
     cJSON *v;
     v = cJSON_GetObjectItem(act, "value");
-    out->value = cJSON_IsNumber(v) ? v->valueint : 100;
+    out->value = cJSON_IsNumber(v) ? v->valueint : (is_wled ? 160 : 100);
     if (out->value < 0) out->value = 0;
-    if (out->value > 100) out->value = 100;
+    if (out->value > (is_wled ? 255 : 100)) out->value = (is_wled ? 255 : 100);
 
     v = cJSON_GetObjectItem(act, "angle");
     out->angle = cJSON_IsNumber(v) ? v->valueint : 90;
@@ -229,9 +269,27 @@ static bool parse_action_obj(cJSON *act, vs_action_t *out, char *err_buf, size_t
     if (out->b > 255) out->b = 255;
 
     v = cJSON_GetObjectItem(act, "num_leds");
-    out->num_leds = cJSON_IsNumber(v) ? v->valueint : 1;
-    if (out->num_leds < 1) out->num_leds = 1;
-    if (out->num_leds > 64) out->num_leds = 64;
+    out->num_leds = cJSON_IsNumber(v) ? v->valueint : (is_wled ? 0 : 1);
+    if (out->num_leds < 0) out->num_leds = 0;
+    if (out->num_leds > 300) out->num_leds = 300;
+
+    v = cJSON_GetObjectItem(act, "effect");
+    out->effect = cJSON_IsNumber(v) ? v->valueint : 0;
+    if (out->effect < 0) out->effect = 0;
+    if (out->effect > 16) out->effect = 16;
+
+    v = cJSON_GetObjectItem(act, "speed");
+    out->speed = cJSON_IsNumber(v) ? v->valueint : 128;
+    if (out->speed < 0) out->speed = 0;
+    if (out->speed > 255) out->speed = 255;
+
+    v = cJSON_GetObjectItem(act, "intensity");
+    out->intensity = cJSON_IsNumber(v) ? v->valueint : 128;
+    if (out->intensity < 0) out->intensity = 0;
+    if (out->intensity > 255) out->intensity = 255;
+
+    v = cJSON_GetObjectItem(act, "music_sync");
+    out->music_sync = cJSON_IsBool(v) && cJSON_IsTrue(v);
 
     return true;
 }
@@ -354,6 +412,64 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
         item = cJSON_GetObjectItem(sr, "status_led_type");
         if (cJSON_IsString(item)) {
             safe_copy(out->status_led_type, sizeof(out->status_led_type), item->valuestring);
+        }
+    }
+
+    cJSON *led = cJSON_GetObjectItem(root, "led");
+    if (cJSON_IsObject(led)) {
+        item = cJSON_GetObjectItem(led, "pin");
+        if (cJSON_IsNumber(item) && config_store_is_safe_gpio(item->valueint)) {
+            out->led_pin = item->valueint;
+        }
+        item = cJSON_GetObjectItem(led, "num_leds");
+        if (cJSON_IsNumber(item)) {
+            int n = item->valueint;
+            if (n < 1) n = 1;
+            if (n > 300) n = 300;
+            out->led_count = n;
+        }
+        item = cJSON_GetObjectItem(led, "brightness");
+        if (cJSON_IsNumber(item)) {
+            int b = item->valueint;
+            if (b < 0) b = 0;
+            if (b > 255) b = 255;
+            out->led_brightness = b;
+        }
+        item = cJSON_GetObjectItem(led, "effect");
+        if (cJSON_IsNumber(item)) {
+            int e = item->valueint;
+            if (e < 0) e = 0;
+            if (e > 16) e = 16;
+            out->led_effect = e;
+        }
+        item = cJSON_GetObjectItem(led, "speed");
+        if (cJSON_IsNumber(item)) {
+            int s = item->valueint;
+            if (s < 0) s = 0;
+            if (s > 255) s = 255;
+            out->led_speed = s;
+        }
+        item = cJSON_GetObjectItem(led, "intensity");
+        if (cJSON_IsNumber(item)) {
+            int it = item->valueint;
+            if (it < 0) it = 0;
+            if (it > 255) it = 255;
+            out->led_intensity = it;
+        }
+        item = cJSON_GetObjectItem(led, "r");
+        if (cJSON_IsNumber(item)) out->led_r = item->valueint & 0xFF;
+        item = cJSON_GetObjectItem(led, "g");
+        if (cJSON_IsNumber(item)) out->led_g = item->valueint & 0xFF;
+        item = cJSON_GetObjectItem(led, "b");
+        if (cJSON_IsNumber(item)) out->led_b = item->valueint & 0xFF;
+        item = cJSON_GetObjectItem(led, "music_sync");
+        if (cJSON_IsBool(item)) out->led_music_sync = cJSON_IsTrue(item);
+        item = cJSON_GetObjectItem(led, "music_gain");
+        if (cJSON_IsNumber(item)) {
+            int mg = item->valueint;
+            if (mg < 10) mg = 10;
+            if (mg > 400) mg = 400;
+            out->led_music_gain = mg;
         }
     }
 

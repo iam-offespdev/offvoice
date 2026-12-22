@@ -13,16 +13,20 @@ extern "C" {
 #define VS_MAX_PHRASE_LEN 64
 
 typedef struct {
-    char type[24];       // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, log_only
-    int pin;
-    int value;           // pwm 0..100
+    char type[24];       // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, wled, log_only
+    int pin;             // -1 = use configured LED strip pin for wled
+    int value;           // pwm 0..100, or wled brightness 0..255 (0 = power off)
     int angle;           // servo 0..180
     int freq_hz;         // buzzer Hz
     int duration_ms;     // gpio_pulse / buzzer ms
     int r;
     int g;
     int b;
-    int num_leds;
+    int num_leds;        // 0 = use configured LED count for wled
+    int effect;          // wled effect id (0..16)
+    int speed;           // wled speed (0..255)
+    int intensity;       // wled intensity (0..255)
+    bool music_sync;     // wled music sync toggle
 } vs_action_t;
 
 typedef struct {
@@ -47,6 +51,17 @@ typedef struct {
     bool continuous;
     int status_led_pin;
     char status_led_type[16]; // "ws2812", "gpio", "none"
+    int led_pin;
+    int led_count;
+    int led_brightness;
+    int led_effect;
+    int led_speed;
+    int led_intensity;
+    int led_r;
+    int led_g;
+    int led_b;
+    bool led_music_sync;
+    int led_music_gain;
     int command_count;
     vs_command_t commands[VS_MAX_COMMANDS];
 } vs_config_t;

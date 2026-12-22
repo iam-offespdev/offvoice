@@ -14,6 +14,7 @@
 
 #include "config_store.h"
 #include "action_engine.h"
+#include "wled_fx.h"
 #include "sr_engine.h"
 #include "mic_i2s.h"
 
@@ -142,6 +143,32 @@ static void handle_line(const char *line)
             cJSON_Delete(resp);
             if (out) { send_json_line(out); free(out); }
         }
+    } else if (strcmp(cmd, "get_led") == 0) {
+        char *led_s = wled_fx_get_state_json_alloc();
+        if (led_s) {
+            cJSON *resp = cJSON_CreateObject();
+            cJSON_AddStringToObject(resp, "type", "led");
+            cJSON *data = cJSON_Parse(led_s);
+            free(led_s);
+            if (data) cJSON_AddItemToObject(resp, "data", data);
+            char *out = cJSON_PrintUnformatted(resp);
+            cJSON_Delete(resp);
+            if (out) { send_json_line(out); free(out); }
+        }
+    } else if (strcmp(cmd, "set_led") == 0) {
+        cJSON *data = cJSON_GetObjectItem(root, "data");
+        char *data_s = data ? cJSON_PrintUnformatted(data) : NULL;
+        char err_buf[128] = {0};
+        esp_err_t err = data_s ? wled_fx_apply_json(data_s, err_buf, sizeof(err_buf)) : ESP_ERR_INVALID_ARG;
+        free(data_s);
+
+        cJSON *resp = cJSON_CreateObject();
+        cJSON_AddStringToObject(resp, "type", "led_saved");
+        cJSON_AddBoolToObject(resp, "ok", err == ESP_OK);
+        if (err != ESP_OK) cJSON_AddStringToObject(resp, "error", err_buf);
+        char *out = cJSON_PrintUnformatted(resp);
+        cJSON_Delete(resp);
+        if (out) { send_json_line(out); free(out); }
     } else if (strcmp(cmd, "reboot") == 0) {
         send_json_line("{\"type\":\"rebooting\"}");
         vTaskDelay(pdMS_TO_TICKS(200));
