@@ -2,6 +2,25 @@ import { flashParts, fileToBinaryString } from "./flasher.js";
 import { VoiceStudioSerial } from "./serial_client.js";
 
 const $ = (id) => document.getElementById(id);
+const FX_NAMES = [
+  "Solid",
+  "Blink",
+  "Breathe",
+  "Color Wipe",
+  "Rainbow",
+  "Rainbow Cycle",
+  "Theater Chase",
+  "Scanner",
+  "Comet",
+  "Fire 2012",
+  "Sparkle",
+  "Twinkle",
+  "Color Waves",
+  "Music: VU Meter",
+  "Music: Bass Pulse",
+  "Music: Freq Spectrum",
+  "Music: Beat Strobe",
+];
 const ACTION_TYPES = [
   ["gpio_high", "GPIO HIGH"],
   ["gpio_low", "GPIO LOW"],
@@ -11,6 +30,7 @@ const ACTION_TYPES = [
   ["servo", "Servo Angle"],
   ["buzzer", "Buzzer Beep"],
   ["rgb", "WS2812 RGB"],
+  ["wled", "WLED Effect"],
   ["log_only", "Log Only"],
 ];
 
@@ -21,6 +41,20 @@ let usbCfg = null;
 let statusTimer = null;
 let usbConnected = false;
 let serialBusy = false;
+let usbLedState = {
+  power: false,
+  pin: 48,
+  num_leds: 1,
+  brightness: 140,
+  effect: 5,
+  speed: 128,
+  intensity: 128,
+  r: 0,
+  g: 255,
+  b: 136,
+  music_sync: false,
+  music_gain: 100,
+};
 const MAX_COMMANDS = 32;
 const micSamples = new Array(72).fill(0);
 let micPeak = 0;
@@ -279,7 +313,7 @@ function setUsbUiConnected(connected) {
   $("usbPill").classList.toggle("ok", connected);
   $("btnUsbConnect").classList.toggle("hidden", connected);
   $("btnUsbDisconnect").classList.toggle("hidden", !connected);
-  ["btnUsbSave", "btnUsbMicTest", "btnUsbAddCmd", "btnUsbReload", "btnUsbReset", "btnUsbReboot"].forEach(
+  ["btnUsbSave", "btnUsbMicTest", "btnUsbAddCmd", "btnUsbReload", "btnUsbReset", "btnUsbReboot", "btnUsbLedPower", "btnUsbLedApply"].forEach(
     (id) => ($(id).disabled = !connected)
   );
   if (!connected) {
@@ -311,7 +345,12 @@ function paramInputsHtml(i, a, dis) {
   }
   if (a.type === "rgb") {
     const hex = "#" + [a.r || 0, a.g || 0, a.b || 0].map((v) => Math.max(0, Math.min(255, Number(v) || 0)).toString(16).padStart(2, "0")).join("");
-    return `<div class="mini-params">${pin}${paramField("Color", `<input type="color" value="${hex}" title="RGB Color" data-idx="${i}" data-k="color" ${dis} />`)}${paramField("LEDs", `<input type="number" min="1" max="64" value="${a.num_leds ?? 1}" title="LED count" data-idx="${i}" data-k="num_leds" ${dis} />`)}</div>`;
+    return `<div class="mini-params">${pin}${paramField("Color", `<input type="color" value="${hex}" title="RGB Color" data-idx="${i}" data-k="color" ${dis} />`)}${paramField("LEDs", `<input type="number" min="1" max="300" value="${a.num_leds ?? 1}" title="LED count" data-idx="${i}" data-k="num_leds" ${dis} />`)}</div>`;
+  }
+  if (a.type === "wled") {
+    const hex = "#" + [a.r || 0, a.g || 0, a.b || 0].map((v) => Math.max(0, Math.min(255, Number(v) || 0)).toString(16).padStart(2, "0")).join("");
+    const opts = FX_NAMES.map((n, idx) => `<option value="${idx}" ${(a.effect ?? 0) === idx ? "selected" : ""}>${esc(n)}</option>`).join("");
+    return `<div class="mini-params">${paramField("Effect", `<select data-idx="${i}" data-k="effect" ${dis}>${opts}</select>`)}${paramField("Bri", `<input type="number" min="0" max="255" value="${a.value ?? 160}" title="Brightness 0-255 (0=off)" data-idx="${i}" data-k="value" ${dis} />`)}${paramField("Color", `<input type="color" value="${hex}" title="Primary Color" data-idx="${i}" data-k="color" ${dis} />`)}${paramField("Sync", `<input type="checkbox" ${a.music_sync ? "checked" : ""} title="Music Sync" data-idx="${i}" data-k="music_sync" ${dis} />`)}</div>`;
   }
   return `<div class="mini-params">${pin}</div>`;
 }
@@ -362,6 +401,8 @@ function renderUsbCommands() {
         usbCfg.commands[i].action.r = parseInt(el.value.slice(1, 3), 16) || 0;
         usbCfg.commands[i].action.g = parseInt(el.value.slice(3, 5), 16) || 0;
         usbCfg.commands[i].action.b = parseInt(el.value.slice(5, 7), 16) || 0;
+      } else if (k === "music_sync") {
+        usbCfg.commands[i].action.music_sync = !!el.checked;
       } else if (el.value !== "") {
         usbCfg.commands[i].action[k] = Number(el.value);
       }
@@ -390,6 +431,54 @@ function renderUsbCommands() {
   );
 }
 
+function initLedEffectSelect() {
+  const fxSel = $("u_l_fx");
+  if (fxSel && !fxSel.options.length) {
+    fxSel.innerHTML = FX_NAMES.map((n, idx) => `<option value="${idx}">${esc(n)}</option>`).join("");
+  }
+}
+initLedEffectSelect();
+
+function fillUsbLedForm(l) {
+  if (!l) return;
+  usbLedState = Object.assign({}, usbLedState, l);
+  initLedEffectSelect();
+  if ($("u_l_pin")) $("u_l_pin").value = l.pin ?? 48;
+  if ($("u_l_num")) $("u_l_num").value = l.num_leds ?? 1;
+  if ($("u_l_fx")) $("u_l_fx").value = l.effect ?? 5;
+  if ($("u_l_bri")) $("u_l_bri").value = l.brightness ?? 140;
+  if ($("u_l_spd")) $("u_l_spd").value = l.speed ?? 128;
+  if ($("u_l_int")) $("u_l_int").value = l.intensity ?? 128;
+  if ($("u_l_ms")) $("u_l_ms").value = String(!!l.music_sync);
+  if ($("u_l_mg")) $("u_l_mg").value = l.music_gain ?? 100;
+  if ($("u_l_col")) {
+    $("u_l_col").value =
+      "#" + [l.r || 0, l.g || 255, l.b || 136].map((x) => Math.max(0, Math.min(255, +x || 0)).toString(16).padStart(2, "0")).join("");
+  }
+  const pb = $("btnUsbLedPower");
+  if (pb) {
+    pb.textContent = "Power: " + (l.power ? "ON" : "OFF");
+    pb.className = "btn btn-sm " + (l.power ? "success" : "danger");
+  }
+}
+
+function applyUsbLed() {
+  if (!serialClient || !usbConnected) return;
+  const hex = $("u_l_col")?.value || "#00ff88";
+  usbLedState.pin = +$("u_l_pin").value;
+  usbLedState.num_leds = +$("u_l_num").value;
+  usbLedState.effect = +$("u_l_fx").value;
+  usbLedState.brightness = +$("u_l_bri").value;
+  usbLedState.speed = +$("u_l_spd").value;
+  usbLedState.intensity = +$("u_l_int").value;
+  usbLedState.r = parseInt(hex.slice(1, 3), 16) || 0;
+  usbLedState.g = parseInt(hex.slice(3, 5), 16) || 0;
+  usbLedState.b = parseInt(hex.slice(5, 7), 16) || 0;
+  usbLedState.music_sync = $("u_l_ms").value === "true";
+  usbLedState.music_gain = +$("u_l_mg").value;
+  serialClient.send({ cmd: "set_led", data: usbLedState }).catch((e) => toast(e.message, false));
+}
+
 function fillUsbForms(c) {
   $("u_dev").value = c.device_name || "";
   $("u_bclk").value = c.mic.bclk;
@@ -405,6 +494,7 @@ function fillUsbForms(c) {
   $("u_ap_pass").value = c.wifi.ap_pass || "";
   $("u_sta_ssid").value = c.wifi.sta_ssid || "";
   $("u_sta_pass").value = c.wifi.sta_pass || "";
+  if (c.led) fillUsbLedForm(Object.assign({}, c.led, { power: usbLedState.power }));
   renderUsbCommands();
 }
 
@@ -428,6 +518,20 @@ function collectUsbForms() {
     ap_pass: $("u_ap_pass").value,
     sta_ssid: $("u_sta_ssid").value.trim(),
     sta_pass: $("u_sta_pass").value,
+  };
+  const hex = $("u_l_col")?.value || "#00ff88";
+  usbCfg.led = {
+    pin: +$("u_l_pin").value,
+    num_leds: +$("u_l_num").value,
+    brightness: +$("u_l_bri").value,
+    effect: +$("u_l_fx").value,
+    speed: +$("u_l_spd").value,
+    intensity: +$("u_l_int").value,
+    r: parseInt(hex.slice(1, 3), 16) || 0,
+    g: parseInt(hex.slice(3, 5), 16) || 0,
+    b: parseInt(hex.slice(5, 7), 16) || 0,
+    music_sync: $("u_l_ms").value === "true",
+    music_gain: +$("u_l_mg").value,
   };
 }
 
@@ -480,6 +584,10 @@ function handleSerialMessage(msg) {
       <p style="margin:6px 0 8px;font-size:13px">${esc(d.hint)}</p>
       <div class="muted mono">LEFT: RMS=${Number(d.left.rms).toFixed(1)} PCM=[${d.left.pcm_min}, ${d.left.pcm_max}] Zero=${d.left.zero_pct}% | RIGHT: RMS=${Number(d.right.rms).toFixed(1)} PCM=[${d.right.pcm_min}, ${d.right.pcm_max}] Zero=${d.right.zero_pct}%</div>`;
     appendLog("usbLog", `[MIC_TEST] ${d.verdict} | L_RMS=${Number(d.left.rms).toFixed(1)} R_RMS=${Number(d.right.rms).toFixed(1)} | ${d.hint}`);
+  } else if (msg.type === "led" && msg.data) {
+    fillUsbLedForm(msg.data);
+  } else if (msg.type === "led_saved") {
+    if (!msg.ok) toast("LED error: " + (msg.error || "failed"), false);
   }
 }
 
@@ -502,6 +610,7 @@ $("btnUsbConnect").addEventListener("click", async () => {
     serialClient = client;
     setUsbUiConnected(true);
     await client.send({ cmd: "get_config" });
+    await client.send({ cmd: "get_led" });
     await client.send({ cmd: "get_status" });
     clearInterval(statusTimer);
     statusTimer = setInterval(() => {
@@ -546,7 +655,7 @@ $("btnUsbAddCmd").addEventListener("click", () => {
     id: maxId + 1,
     phrase: "new command",
     enabled: true,
-    action: { type: "gpio_toggle", pin: 2, value: 100, angle: 90, freq_hz: 2000, duration_ms: 250, r: 0, g: 255, b: 0, num_leds: 1 },
+    action: { type: "gpio_toggle", pin: 2, value: 100, angle: 90, freq_hz: 2000, duration_ms: 250, r: 0, g: 255, b: 0, num_leds: 1, effect: 0, speed: 128, intensity: 128, music_sync: false },
   });
   renderUsbCommands();
 });
@@ -561,7 +670,10 @@ $("btnUsbMicTest").addEventListener("click", () => {
     toast(e.message, false);
   });
 });
-$("btnUsbReload").addEventListener("click", () => serialClient?.send({ cmd: "get_config" }).catch(() => {}));
+$("btnUsbReload").addEventListener("click", () => {
+  serialClient?.send({ cmd: "get_config" }).catch(() => {});
+  serialClient?.send({ cmd: "get_led" }).catch(() => {});
+});
 $("btnUsbReset").addEventListener("click", () => {
   if (confirm("Reset all voice commands and settings to defaults?")) {
     serialBusy = true;
@@ -570,6 +682,19 @@ $("btnUsbReset").addEventListener("click", () => {
   }
 });
 $("btnUsbReboot").addEventListener("click", () => serialClient?.send({ cmd: "reboot" }).catch(() => {}));
+
+$("btnUsbLedPower")?.addEventListener("click", () => {
+  usbLedState.power = !usbLedState.power;
+  const pb = $("btnUsbLedPower");
+  if (pb) {
+    pb.textContent = "Power: " + (usbLedState.power ? "ON" : "OFF");
+    pb.className = "btn btn-sm " + (usbLedState.power ? "success" : "danger");
+  }
+  applyUsbLed();
+});
+$("btnUsbLedApply")?.addEventListener("click", applyUsbLed);
+["u_l_fx", "u_l_ms"].forEach((id) => $(id)?.addEventListener("change", applyUsbLed));
+["u_l_col", "u_l_bri", "u_l_spd", "u_l_int"].forEach((id) => $(id)?.addEventListener("input", applyUsbLed));
 
 // Wi-Fi Studio LAN launcher
 $("btnOpenLan").addEventListener("click", () => {

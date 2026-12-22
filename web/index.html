@@ -357,6 +357,38 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
               </div>
             </div>
           </div>
+
+          <div class="surface-card" style="margin-top:16px">
+            <div class="row-between" style="margin-bottom:14px">
+              <div>
+                <div class="card-label mono">WLED EFFECTS &amp; MUSIC SYNC</div>
+                <div class="card-subtext">Customize WS2812 strip GPIO, LED count (1&ndash;300), 17 effects and INMP441 audio reactive sync over USB</div>
+              </div>
+              <div class="inline-actions">
+                <button id="btnUsbLedPower" class="btn danger btn-sm" disabled>Power: OFF</button>
+                <button id="btnUsbLedApply" class="btn primary btn-sm" disabled>Apply Live</button>
+              </div>
+            </div>
+            <div class="field-group-title mono">STRIP HARDWARE</div>
+            <div class="fields-grid">
+              <div><label>Strip Data GPIO</label><input id="u_l_pin" type="number" min="0" max="48" value="48" /></div>
+              <div><label>LED Count (1-300)</label><input id="u_l_num" type="number" min="1" max="300" value="1" /></div>
+              <div><label>Effect Mode</label><select id="u_l_fx"></select></div>
+              <div><label>Primary Color</label><input id="u_l_col" type="color" value="#00ff88" /></div>
+            </div>
+            <div class="field-group-title mono" style="margin-top:12px">EFFECT PARAMETERS &amp; MUSIC SYNC</div>
+            <div class="fields-grid">
+              <div><label>Brightness (0-255)</label><input id="u_l_bri" type="range" min="0" max="255" value="140" /></div>
+              <div><label>Speed (0-255)</label><input id="u_l_spd" type="range" min="0" max="255" value="128" /></div>
+              <div><label>Intensity (0-255)</label><input id="u_l_int" type="range" min="0" max="255" value="128" /></div>
+              <div>
+                <label>Music Sync (Modulate)</label>
+                <select id="u_l_ms"><option value="false">Disabled</option><option value="true">Enabled (Audio Reactive)</option></select>
+              </div>
+              <div><label>Music Gain (%)</label><input id="u_l_mg" type="number" min="10" max="400" value="100" /></div>
+            </div>
+            <p class="card-subtext" style="margin-top:10px">Avoid GPIOs 26&ndash;37. Click <b>Save &amp; Apply Live</b> above to persist LED strip config across reboots.</p>
+          </div>
         </main>
 
         <!-- TAB 3: WI-FI STUDIO -->
