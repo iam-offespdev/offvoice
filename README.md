@@ -228,4 +228,4 @@ Responses start with `@@VS@@` (e.g. `@@VS@@{"type":"status","data":{...}}`). Lin
 **Created by Abhishek**
 
 - **Email:** [iam.abhishekkumar.dev@gmail.com](mailto:iam.abhishekkumar.dev@gmail.com)
-- **Phone / WhatsApp:** [+91 6205279858](https://wa.me/916205279858)
+
