@@ -13,6 +13,8 @@ interface DeviceTransport {
     suspend fun getConfig(): Result<FullDeviceConfig>
     suspend fun saveConfig(config: FullDeviceConfig): Result<GenericOkResponse>
     suspend fun testAction(action: ActionConfig): Result<GenericOkResponse>
+    suspend fun getLedState(): Result<LedState>
+    suspend fun setLedState(update: LedUpdateRequest): Result<GenericOkResponse>
     suspend fun resetConfig(): Result<GenericOkResponse>
     suspend fun rebootDevice(): Result<GenericOkResponse>
 }

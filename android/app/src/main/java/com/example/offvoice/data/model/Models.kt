@@ -55,18 +55,138 @@ data class MicTestResult(
     val hint: String = ""
 )
 
+val WLED_EFFECT_NAMES = listOf(
+    "Solid",
+    "Blink",
+    "Breathe",
+    "Color Wipe",
+    "Rainbow",
+    "Rainbow Cycle",
+    "Theater Chase",
+    "Scanner",
+    "Comet",
+    "Fire 2012",
+    "Sparkle",
+    "Twinkle",
+    "Color Waves",
+    "Music: VU Meter",
+    "Music: Bass Pulse",
+    "Music: Freq Spectrum",
+    "Music: Beat Strobe"
+)
+
 @Serializable
 data class ActionConfig(
-    val type: String = "gpio_high", // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, log_only
+    val type: String = "gpio_high", // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, wled, log_only
     val pin: Int = 2,
-    val value: Int = 100,
+    val value: Int = 100, // pwm 0..100, or wled brightness 0..255 (0 = power off)
     val angle: Int = 0,
     @SerialName("freq_hz") val freqHz: Int = 2000,
     @SerialName("duration_ms") val durationMs: Int = 200,
     val r: Int = 0,
     val g: Int = 0,
     val b: Int = 0,
-    @SerialName("num_leds") val numLeds: Int = 1
+    @SerialName("num_leds") val numLeds: Int = 1, // 0 = use strip default for wled
+    val effect: Int = 0,
+    val speed: Int = 128,
+    val intensity: Int = 128,
+    @SerialName("music_sync") val musicSync: Boolean = false
+)
+
+@Serializable
+data class AudioBands(
+    val vol: Int = 0,
+    val bass: Int = 0,
+    val mid: Int = 0,
+    val treble: Int = 0
+)
+
+@Serializable
+data class LedConfig(
+    val pin: Int = 48,
+    @SerialName("num_leds") val numLeds: Int = 1,
+    val brightness: Int = 140,
+    val effect: Int = 5,
+    val speed: Int = 128,
+    val intensity: Int = 128,
+    val r: Int = 0,
+    val g: Int = 255,
+    val b: Int = 136,
+    @SerialName("music_sync") val musicSync: Boolean = false,
+    @SerialName("music_gain") val musicGain: Int = 100
+)
+
+@Serializable
+data class LedState(
+    val power: Boolean = false,
+    val pin: Int = 48,
+    @SerialName("num_leds") val numLeds: Int = 1,
+    val brightness: Int = 140,
+    val effect: Int = 5,
+    @SerialName("effect_name") val effectName: String = "Rainbow Cycle",
+    val speed: Int = 128,
+    val intensity: Int = 128,
+    val r: Int = 0,
+    val g: Int = 255,
+    val b: Int = 136,
+    val r2: Int = 0,
+    val g2: Int = 0,
+    val b2: Int = 255,
+    @SerialName("music_sync") val musicSync: Boolean = false,
+    @SerialName("music_gain") val musicGain: Int = 100,
+    val audio: AudioBands = AudioBands(),
+    val effects: List<String> = emptyList()
+) {
+    fun toUpdateRequest(): LedUpdateRequest = LedUpdateRequest(
+        power = power,
+        pin = pin,
+        numLeds = numLeds,
+        brightness = brightness,
+        effect = effect,
+        speed = speed,
+        intensity = intensity,
+        r = r,
+        g = g,
+        b = b,
+        r2 = r2,
+        g2 = g2,
+        b2 = b2,
+        musicSync = musicSync,
+        musicGain = musicGain
+    )
+
+    fun toLedConfig(): LedConfig = LedConfig(
+        pin = pin,
+        numLeds = numLeds,
+        brightness = brightness,
+        effect = effect,
+        speed = speed,
+        intensity = intensity,
+        r = r,
+        g = g,
+        b = b,
+        musicSync = musicSync,
+        musicGain = musicGain
+    )
+}
+
+@Serializable
+data class LedUpdateRequest(
+    val power: Boolean = false,
+    val pin: Int = 48,
+    @SerialName("num_leds") val numLeds: Int = 1,
+    val brightness: Int = 140,
+    val effect: Int = 5,
+    val speed: Int = 128,
+    val intensity: Int = 128,
+    val r: Int = 0,
+    val g: Int = 255,
+    val b: Int = 136,
+    val r2: Int = 0,
+    val g2: Int = 0,
+    val b2: Int = 255,
+    @SerialName("music_sync") val musicSync: Boolean = false,
+    @SerialName("music_gain") val musicGain: Int = 100
 )
 
 @Serializable
@@ -108,6 +228,7 @@ data class FullDeviceConfig(
     val wifi: WifiConfig = WifiConfig(),
     val mic: MicConfig = MicConfig(),
     val sr: SrConfig = SrConfig(),
+    val led: LedConfig = LedConfig(),
     val commands: List<CommandItem> = emptyList()
 )
 

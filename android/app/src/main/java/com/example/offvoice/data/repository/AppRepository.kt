@@ -35,6 +35,7 @@ class AppRepository(
 ) {
     companion object {
         private const val DASHBOARD_STATUS_POLL_MS = 400L
+        private const val WLED_TAB_POLL_MS = 500L
         private const val EVENTS_TAB_POLL_MS = 1200L
         private const val BACKGROUND_TAB_STATUS_POLL_MS = 2500L
         private const val POLL_PREEMPT_GRACE_MS = 400L
@@ -66,6 +67,9 @@ class AppRepository(
 
     @Volatile
     private var lastEventsPollMs: Long = 0L
+
+    @Volatile
+    private var lastLedPollMs: Long = 0L
 
     val wifiTransport = WifiTransport(context) { currentBaseUrl }
     val usbTransport = UsbSerialTransport(context)
@@ -116,6 +120,12 @@ class AppRepository(
 
     private val _configLoadVersion = MutableStateFlow(0)
     val configLoadVersion: StateFlow<Int> = _configLoadVersion.asStateFlow()
+
+    private val _ledState = MutableStateFlow<LedState?>(null)
+    val ledState: StateFlow<LedState?> = _ledState.asStateFlow()
+
+    private val _ledLoadVersion = MutableStateFlow(0)
+    val ledLoadVersion: StateFlow<Int> = _ledLoadVersion.asStateFlow()
 
     private val _eventsState = MutableStateFlow<List<EventItem>>(emptyList())
     val eventsState: StateFlow<List<EventItem>> = _eventsState.asStateFlow()
@@ -172,6 +182,7 @@ class AppRepository(
                     latencyMs > 800L -> 3000L
                     latencyMs > 250L -> 2000L
                     currentTab == "dashboard" -> DASHBOARD_STATUS_POLL_MS
+                    currentTab == "wled" -> WLED_TAB_POLL_MS
                     currentTab == "events" -> EVENTS_TAB_POLL_MS
                     else -> BACKGROUND_TAB_STATUS_POLL_MS
                 }
@@ -215,6 +226,19 @@ class AppRepository(
                 transport.getConfig().onSuccess { cfg ->
                     _configState.value = cfg
                     _configLoadVersion.value++
+                }
+            }
+
+            if (connected && currentTab == "wled" &&
+                activeUserOps.get() == 0 && isAppForeground.get()
+            ) {
+                val now = System.currentTimeMillis()
+                val interval = if (mode == ConnectionMode.USB) 400L else WLED_TAB_POLL_MS
+                if (now - lastLedPollMs >= interval) {
+                    lastLedPollMs = now
+                    transport.getLedState().onSuccess { led ->
+                        _ledState.value = led
+                    }
                 }
             }
 
@@ -271,6 +295,8 @@ class AppRepository(
             currentTab = route
             if (route == "events") {
                 lastEventsPollMs = 0L
+            } else if (route == "wled") {
+                lastLedPollMs = 0L
             }
             wakePollLoop()
         }
@@ -343,6 +369,50 @@ class AppRepository(
             _configState.value = cfg
             _configLoadVersion.value++
             consecutiveFailures = 0
+        }
+    }
+
+    suspend fun fetchLedState(): Result<LedState> = runUserCommand { transport ->
+        transport.getLedState().onSuccess { led ->
+            _ledState.value = led
+            _ledLoadVersion.value++
+            consecutiveFailures = 0
+        }
+    }
+
+    suspend fun applyLedState(update: LedUpdateRequest): Result<GenericOkResponse> {
+        if (update.pin in 26..37 || update.pin !in 0..48) {
+            return Result.failure(IllegalArgumentException("LED strip GPIO ${update.pin} is invalid or reserved (26..37)."))
+        }
+        if (update.numLeds !in 1..300) {
+            return Result.failure(IllegalArgumentException("LED count must be between 1 and 300."))
+        }
+        return runUserCommand { transport ->
+            transport.setLedState(update).onSuccess { res ->
+                if (res.ok) {
+                    val current = _ledState.value ?: LedState()
+                    val fxName = WLED_EFFECT_NAMES.getOrElse(update.effect) { current.effectName }
+                    _ledState.value = current.copy(
+                        power = update.power,
+                        pin = update.pin,
+                        numLeds = update.numLeds,
+                        brightness = update.brightness,
+                        effect = update.effect,
+                        effectName = fxName,
+                        speed = update.speed,
+                        intensity = update.intensity,
+                        r = update.r,
+                        g = update.g,
+                        b = update.b,
+                        r2 = update.r2,
+                        g2 = update.g2,
+                        b2 = update.b2,
+                        musicSync = update.musicSync,
+                        musicGain = update.musicGain
+                    )
+                    consecutiveFailures = 0
+                }
+            }
         }
     }
 
@@ -449,6 +519,24 @@ class AppRepository(
             errors.add("Wi-Fi AP password must be empty (open) or at least 8 characters.")
         }
 
+        // Validate WLED Strip Config
+        validateGpioPin(config.led.pin, "WLED Strip GPIO")
+        if (config.led.numLeds !in 1..300) {
+            errors.add("WLED LED count must be between 1 and 300.")
+        }
+        if (config.led.brightness !in 0..255 || config.led.speed !in 0..255 || config.led.intensity !in 0..255) {
+            errors.add("WLED brightness, speed, and intensity must be 0..255.")
+        }
+        if (config.led.effect !in 0 until WLED_EFFECT_NAMES.size) {
+            errors.add("WLED effect ID must be 0..${WLED_EFFECT_NAMES.lastIndex}.")
+        }
+        if (config.led.r !in 0..255 || config.led.g !in 0..255 || config.led.b !in 0..255) {
+            errors.add("WLED primary color RGB values must be 0..255.")
+        }
+        if (config.led.musicGain !in 10..400) {
+            errors.add("WLED music gain must be between 10% and 400%.")
+        }
+
         // Validate Commands
         config.commands.forEachIndexed { idx, cmd ->
             val num = idx + 1
@@ -468,7 +556,7 @@ class AppRepository(
             // Validate Action
             val act = cmd.action
             if (act.type != "log_only") {
-                validateGpioPin(act.pin, "Command #$num (${cmd.phrase}) Action Pin")
+                validateGpioPin(act.pin, "Command #$num (${cmd.phrase}) Action Pin", allowDisabled = (act.type == "wled"))
             }
 
             when (act.type) {
@@ -501,6 +589,23 @@ class AppRepository(
                     }
                     if (act.numLeds !in 1..64) {
                         errors.add("Command #$num Num LEDs must be 1..64.")
+                    }
+                }
+                "wled" -> {
+                    if (act.value !in 0..255) {
+                        errors.add("Command #$num WLED brightness must be 0..255 (0 = OFF).")
+                    }
+                    if (act.effect !in 0 until WLED_EFFECT_NAMES.size) {
+                        errors.add("Command #$num WLED effect ID must be 0..${WLED_EFFECT_NAMES.lastIndex}.")
+                    }
+                    if (act.speed !in 0..255 || act.intensity !in 0..255) {
+                        errors.add("Command #$num WLED speed/intensity must be 0..255.")
+                    }
+                    if (act.r !in 0..255 || act.g !in 0..255 || act.b !in 0..255) {
+                        errors.add("Command #$num WLED RGB values must be 0..255.")
+                    }
+                    if (act.numLeds !in 0..300) {
+                        errors.add("Command #$num WLED LED count must be 0 (strip default) or 1..300.")
                     }
                 }
             }

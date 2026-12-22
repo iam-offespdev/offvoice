@@ -376,6 +376,23 @@ class WifiTransport(
             json.decodeFromString<GenericOkResponse>(body)
         }
 
+    override suspend fun getLedState(): Result<LedState> =
+        runNetworkCall("GET /api/led", markOfflineOnFailure = true) {
+            val request = buildRequest("${getBaseUrl()}/api/led").get().build()
+            val body = executeCancellable(pollClient, request)
+            json.decodeFromString<LedState>(body)
+        }
+
+    override suspend fun setLedState(update: LedUpdateRequest): Result<GenericOkResponse> =
+        runNetworkCall("POST /api/led") {
+            val jsonString = json.encodeToString(update)
+            val request = buildRequest("${getBaseUrl()}/api/led")
+                .post(jsonString.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            val body = executeCancellable(commandClient, request)
+            json.decodeFromString<GenericOkResponse>(body)
+        }
+
     override suspend fun resetConfig(): Result<GenericOkResponse> =
         runNetworkCall("POST /api/reset") {
             val request = buildRequest("${getBaseUrl()}/api/reset")

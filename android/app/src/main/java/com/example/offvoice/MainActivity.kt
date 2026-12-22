@@ -8,6 +8,7 @@ import androidx.activity.enableEdgeToEdge
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.*
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.List
@@ -35,14 +36,16 @@ import com.example.offvoice.ui.screens.AudioSettingsScreen
 import com.example.offvoice.ui.screens.DashboardScreen
 import com.example.offvoice.ui.screens.LiveEventsScreen
 import com.example.offvoice.ui.screens.WifiPinoutScreen
+import com.example.offvoice.ui.screens.WledScreen
 import com.example.offvoice.ui.theme.LocalCrtColors
 import com.example.offvoice.ui.theme.OffvoiceCrtTheme
 
 sealed class NavTab(val route: String, val title: String, val icon: ImageVector) {
-    object Dashboard : NavTab("dashboard", "Dashboard", Icons.Default.Dashboard)
-    object Audio : NavTab("audio", "Audio & SR", Icons.Default.GraphicEq)
-    object Wifi : NavTab("wifi", "Wi-Fi & Pin", Icons.Default.Wifi)
-    object Events : NavTab("events", "Live Feed", Icons.Default.List)
+    object Dashboard : NavTab("dashboard", "Home", Icons.Default.Dashboard)
+    object Wled : NavTab("wled", "WLED", Icons.Default.AutoAwesome)
+    object Audio : NavTab("audio", "Audio", Icons.Default.GraphicEq)
+    object Wifi : NavTab("wifi", "Wi-Fi", Icons.Default.Wifi)
+    object Events : NavTab("events", "Feed", Icons.Default.List)
 }
 
 class MainActivity : ComponentActivity() {
@@ -112,6 +115,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
 
     val tabs = listOf(
         NavTab.Dashboard,
+        NavTab.Wled,
         NavTab.Audio,
         NavTab.Wifi,
         NavTab.Events
@@ -196,6 +200,10 @@ fun MainAppScreen(viewModel: MainViewModel) {
                         showCommandEditorSheet = true
                     }
                 )
+            }
+
+            composable(NavTab.Wled.route) {
+                WledScreen(viewModel = viewModel)
             }
 
             composable(NavTab.Audio.route) {

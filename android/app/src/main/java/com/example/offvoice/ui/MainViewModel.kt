@@ -26,6 +26,12 @@ class MainViewModel(
     val micTest: StateFlow<MicTestResult?> = repository.micTestState
     val isMicTestRunning: StateFlow<Boolean> = repository.isMicTestRunning
 
+    val ledState: StateFlow<LedState?> = repository.ledState
+    val ledLoadVersion: StateFlow<Int> = repository.ledLoadVersion
+
+    private val _isLedApplying = MutableStateFlow(false)
+    val isLedApplying: StateFlow<Boolean> = _isLedApplying.asStateFlow()
+
     private val _editedConfig = MutableStateFlow<FullDeviceConfig?>(null)
     val editedConfig: StateFlow<FullDeviceConfig?> = _editedConfig.asStateFlow()
 
@@ -256,6 +262,61 @@ class MainViewModel(
 
     fun clearLogs() {
         _logs.value = emptyList()
+    }
+
+    fun refreshLedState() {
+        viewModelScope.launch {
+            repository.fetchLedState().onFailure { err ->
+                _userMessage.value = "Failed to fetch LED state: ${err.localizedMessage}"
+            }
+        }
+    }
+
+    fun applyLedState(update: LedUpdateRequest, silent: Boolean = false) {
+        viewModelScope.launch {
+            _isLedApplying.value = true
+            repository.applyLedState(update).onSuccess { res ->
+                if (!res.ok) {
+                    _userMessage.value = "LED error: ${res.error ?: "rejected"}"
+                } else if (!silent) {
+                    val msSuffix = lastLatencyMs.value?.let { " (${it}ms)" }.orEmpty()
+                    _userMessage.value = "WLED updated$msSuffix"
+                }
+            }.onFailure { err ->
+                _userMessage.value = "LED apply failed: ${err.localizedMessage}"
+            }
+            _isLedApplying.value = false
+        }
+    }
+
+    fun saveLedToConfig(update: LedUpdateRequest) {
+        val current = _editedConfig.value
+        if (current == null) {
+            _userMessage.value = "Device config not loaded yet. Connect first."
+            refreshConfig()
+            return
+        }
+        val ledCfg = LedConfig(
+            pin = update.pin,
+            numLeds = update.numLeds,
+            brightness = update.brightness,
+            effect = update.effect,
+            speed = update.speed,
+            intensity = update.intensity,
+            r = update.r,
+            g = update.g,
+            b = update.b,
+            musicSync = update.musicSync,
+            musicGain = update.musicGain
+        )
+        val updated = current.copy(led = ledCfg)
+        updateConfig(updated)
+        viewModelScope.launch {
+            _isLedApplying.value = true
+            repository.applyLedState(update)
+            _isLedApplying.value = false
+            saveConfig()
+        }
     }
 
     fun clearEvents() {

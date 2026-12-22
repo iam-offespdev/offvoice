@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.offvoice.data.model.CommandItem
+import com.example.offvoice.data.model.WLED_EFFECT_NAMES
 import com.example.offvoice.ui.theme.LocalCrtColors
 
 @Composable
@@ -93,7 +94,10 @@ fun CommandCard(
                 PhosphorChip(text = act.type.uppercase(), color = crt.accent)
 
                 if (act.type != "log_only") {
-                    PhosphorChip(text = "PIN ${act.pin}", color = crt.textSoft)
+                    PhosphorChip(
+                        text = if (act.type == "wled" && act.pin < 0) "STRIP" else "PIN ${act.pin}",
+                        color = crt.textSoft
+                    )
                 }
 
                 when (act.type) {
@@ -107,6 +111,22 @@ fun CommandCard(
                             text = "$hexColor (${act.numLeds} LED)",
                             color = Color(android.graphics.Color.rgb(act.r, act.g, act.b))
                         )
+                    }
+                    "wled" -> {
+                        if (act.value == 0) {
+                            PhosphorChip(text = "OFF", color = crt.danger)
+                        } else {
+                            val fxLabel = WLED_EFFECT_NAMES.getOrElse(act.effect) { "FX ${act.effect}" }
+                                .removePrefix("Music: ")
+                            PhosphorChip(
+                                text = fxLabel.uppercase(),
+                                color = Color(android.graphics.Color.rgb(act.r, act.g, act.b))
+                            )
+                            PhosphorChip(text = "BRI ${act.value}", color = crt.textSoft)
+                            if (act.musicSync) {
+                                PhosphorChip(text = "MUSIC", color = crt.warning)
+                            }
+                        }
                     }
                 }
             }

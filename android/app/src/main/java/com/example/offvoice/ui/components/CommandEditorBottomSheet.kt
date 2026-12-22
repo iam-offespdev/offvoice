@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.offvoice.data.model.ActionConfig
 import com.example.offvoice.data.model.CommandItem
+import com.example.offvoice.data.model.WLED_EFFECT_NAMES
 import com.example.offvoice.ui.theme.LocalCrtColors
 
 private val ACTION_TYPES = listOf(
@@ -33,6 +34,7 @@ private val ACTION_TYPES = listOf(
     "servo" to "SERVO — Set angle (0°–180°)",
     "buzzer" to "BUZZER — Tone freq & duration",
     "rgb" to "RGB — WS2812 LED strip color",
+    "wled" to "WLED — Strip effect & music sync",
     "log_only" to "LOG ONLY — Event feed only",
 )
 
@@ -59,15 +61,24 @@ fun CommandEditorBottomSheet(
     var g by remember(command) { mutableIntStateOf(command?.action?.g ?: 255) }
     var b by remember(command) { mutableIntStateOf(command?.action?.b ?: 0) }
     var numLeds by remember(command) { mutableIntStateOf(command?.action?.numLeds ?: 1) }
+    var effect by remember(command) { mutableIntStateOf(command?.action?.effect ?: 5) }
+    var speed by remember(command) { mutableIntStateOf(command?.action?.speed ?: 128) }
+    var intensity by remember(command) { mutableIntStateOf(command?.action?.intensity ?: 128) }
+    var musicSync by remember(command) { mutableStateOf(command?.action?.musicSync ?: false) }
 
     var expandedDropdown by remember { mutableStateOf(false) }
+    var expandedEffectDropdown by remember { mutableStateOf(false) }
 
     val trimmedPhrase = phrase.trim()
-    val pin = pinText.toIntOrNull() ?: -1
+    val pin = pinText.toIntOrNull() ?: if (actionType == "wled") -1 else -99
 
     // Client-side validation (avoid showing red error before the user starts typing)
     val isPinReserved = pin in 26..37
-    val isPinInvalid = actionType != "log_only" && (pin !in 0..48 || isPinReserved)
+    val isPinInvalid = when (actionType) {
+        "log_only" -> false
+        "wled" -> pin != -1 && (pin !in 0..48 || isPinReserved)
+        else -> pin !in 0..48 || isPinReserved
+    }
     val wordCount = trimmedPhrase.split("\\s+".toRegex()).count { it.isNotEmpty() }
     val isPhraseLengthInvalid = trimmedPhrase.length !in 2..63
     val isPhraseCharsInvalid = trimmedPhrase.isNotEmpty() && !trimmedPhrase.matches(Regex("^[a-zA-Z ]+$"))
@@ -174,6 +185,12 @@ fun CommandEditorBottomSheet(
                             },
                             onClick = {
                                 actionType = type
+                                if (type == "wled") {
+                                    pinText = "-1"
+                                    if (numLeds > 300) numLeds = 0
+                                } else if (pinText == "-1") {
+                                    pinText = "2"
+                                }
                                 expandedDropdown = false
                             },
                             contentPadding = ExposedDropdownMenuDefaults.ItemContentPadding,
@@ -186,17 +203,22 @@ fun CommandEditorBottomSheet(
 
             // Dynamic Action Parameters
             if (actionType != "log_only") {
-                Text(text = "GPIO PIN (0..48, BLOCK 26..37)", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                val pinLabel = if (actionType == "wled") {
+                    "GPIO PIN (-1 = STRIP DEFAULT, BLOCK 26..37)"
+                } else {
+                    "GPIO PIN (0..48, BLOCK 26..37)"
+                }
+                Text(text = pinLabel, fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
                 Spacer(modifier = Modifier.height(4.dp))
                 OutlinedTextField(
                     value = pinText,
                     onValueChange = { input ->
-                        if (input.isEmpty() || input.all { it.isDigit() }) {
+                        if (input.isEmpty() || (actionType == "wled" && input == "-") || input.all { it.isDigit() } || (actionType == "wled" && input.matches(Regex("^-?\\d{0,2}$")))) {
                             pinText = input.take(2)
                         }
                     },
                     keyboardOptions = KeyboardOptions(
-                        keyboardType = KeyboardType.Number,
+                        keyboardType = if (actionType == "wled") KeyboardType.Text else KeyboardType.Number,
                         imeAction = ImeAction.Done,
                     ),
                     keyboardActions = KeyboardActions(onDone = { focusManager.clearFocus() }),
@@ -204,8 +226,10 @@ fun CommandEditorBottomSheet(
                     modifier = Modifier.fillMaxWidth(),
                     isError = isPinInvalid,
                     supportingText = {
-                        if (pinText.isEmpty()) {
-                            Text("Enter a valid GPIO pin (0..48).", color = crt.danger)
+                        if (actionType == "wled" && pin == -1) {
+                            Text("Uses the configured WLED strip GPIO.", color = crt.accent)
+                        } else if (pinText.isEmpty() || (actionType == "wled" && pinText == "-")) {
+                            Text(if (actionType == "wled") "Enter -1 or 0..48." else "Enter a valid GPIO pin (0..48).", color = crt.danger)
                         } else if (isPinReserved) {
                             Text("GPIO $pin is RESERVED for ESP32-S3 Flash/Octal PSRAM!", color = crt.danger)
                         } else if (pin !in 0..48) {
@@ -296,6 +320,119 @@ fun CommandEditorBottomSheet(
                         colors = SliderDefaults.colors(thumbColor = crt.accent, activeTrackColor = crt.accent),
                     )
                 }
+                "wled" -> {
+                    Text(text = "WLED EFFECT", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ExposedDropdownMenuBox(
+                        expanded = expandedEffectDropdown,
+                        onExpandedChange = { next ->
+                            if (next) focusManager.clearFocus()
+                            expandedEffectDropdown = next
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        OutlinedTextField(
+                            value = "#$effect — ${WLED_EFFECT_NAMES.getOrElse(effect) { "Effect" }}",
+                            onValueChange = {},
+                            readOnly = true,
+                            singleLine = true,
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth(),
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedEffectDropdown) },
+                            colors = OutlinedTextFieldDefaults.colors(
+                                focusedBorderColor = crt.accent,
+                                unfocusedBorderColor = crt.border,
+                                focusedTextColor = crt.accent,
+                                unfocusedTextColor = crt.text,
+                            ),
+                        )
+                        ExposedDropdownMenu(
+                            expanded = expandedEffectDropdown,
+                            onDismissRequest = { expandedEffectDropdown = false },
+                            containerColor = crt.surface2,
+                        ) {
+                            WLED_EFFECT_NAMES.forEachIndexed { idx, name ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = "#$idx — $name",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 12.sp,
+                                            fontWeight = if (idx == effect) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (idx == effect) crt.accent else crt.text,
+                                        )
+                                    },
+                                    onClick = {
+                                        effect = idx
+                                        expandedEffectDropdown = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+
+                    Spacer(modifier = Modifier.height(10.dp))
+                    Text(
+                        text = if (value == 0) "BRIGHTNESS: 0 (POWER OFF)" else "BRIGHTNESS: $value / 255",
+                        fontSize = 12.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = if (value == 0) crt.warning else crt.textSoft,
+                    )
+                    Slider(
+                        value = value.coerceIn(0, 255).toFloat(),
+                        onValueChange = { value = it.toInt() },
+                        valueRange = 0f..255f,
+                        colors = SliderDefaults.colors(thumbColor = crt.accent, activeTrackColor = crt.accent),
+                    )
+                    Text(text = "SPEED: $speed / 255", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.muted)
+                    Slider(value = speed.toFloat(), onValueChange = { speed = it.toInt() }, valueRange = 0f..255f)
+                    Text(text = "INTENSITY: $intensity / 255", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.muted)
+                    Slider(value = intensity.toFloat(), onValueChange = { intensity = it.toInt() }, valueRange = 0f..255f)
+                    Text(
+                        text = if (numLeds == 0) "NUM LEDS: 0 (STRIP DEFAULT)" else "NUM LEDS: $numLeds",
+                        fontSize = 11.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = crt.muted,
+                    )
+                    Slider(value = numLeds.coerceIn(0, 300).toFloat(), onValueChange = { numLeds = it.toInt() }, valueRange = 0f..300f)
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val colorPreview = Color(android.graphics.Color.rgb(r, g, b))
+                        Text(
+                            text = "COLOR: ${String.format("#%02X%02X%02X", r, g, b)}",
+                            fontSize = 12.sp,
+                            fontFamily = FontFamily.Monospace,
+                            color = crt.textSoft,
+                        )
+                        Box(
+                            modifier = Modifier
+                                .size(36.dp, 22.dp)
+                                .background(colorPreview, RoundedCornerShape(6.dp))
+                                .border(1.dp, crt.border, RoundedCornerShape(6.dp)),
+                        )
+                    }
+                    Slider(value = r.toFloat(), onValueChange = { r = it.toInt() }, valueRange = 0f..255f, colors = SliderDefaults.colors(thumbColor = Color(0xFFFF5F6D), activeTrackColor = Color(0xFFFF5F6D)))
+                    Slider(value = g.toFloat(), onValueChange = { g = it.toInt() }, valueRange = 0f..255f, colors = SliderDefaults.colors(thumbColor = Color(0xFF34F586), activeTrackColor = Color(0xFF34F586)))
+                    Slider(value = b.toFloat(), onValueChange = { b = it.toInt() }, valueRange = 0f..255f, colors = SliderDefaults.colors(thumbColor = Color(0xFF38E0FF), activeTrackColor = Color(0xFF38E0FF)))
+
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(text = "MUSIC SYNC (AUDIO REACTIVE)", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                        Switch(
+                            checked = musicSync,
+                            onCheckedChange = { musicSync = it },
+                            colors = SwitchDefaults.colors(checkedThumbColor = crt.accent, checkedTrackColor = crt.accent.copy(alpha = 0.3f)),
+                        )
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -318,7 +455,11 @@ fun CommandEditorBottomSheet(
                             r = r,
                             g = g,
                             b = b,
-                            numLeds = numLeds,
+                            numLeds = if (actionType == "wled") numLeds.coerceIn(0, 300) else numLeds,
+                            effect = effect,
+                            speed = speed,
+                            intensity = intensity,
+                            musicSync = musicSync,
                         )
                         onTest(currentAction)
                     },
@@ -341,7 +482,11 @@ fun CommandEditorBottomSheet(
                             r = r,
                             g = g,
                             b = b,
-                            numLeds = numLeds,
+                            numLeds = if (actionType == "wled") numLeds.coerceIn(0, 300) else numLeds,
+                            effect = effect,
+                            speed = speed,
+                            intensity = intensity,
+                            musicSync = musicSync,
                         )
                         val updatedCmd = CommandItem(
                             id = command?.id ?: 0,

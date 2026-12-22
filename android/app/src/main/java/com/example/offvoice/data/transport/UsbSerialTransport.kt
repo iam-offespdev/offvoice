@@ -283,6 +283,24 @@ class UsbSerialTransport(
         }
     }
 
+    override suspend fun getLedState(): Result<LedState> {
+        val payload = """{"cmd":"get_led"}"""
+        val res = executeCommand("led", payload, timeoutMs = POLL_TIMEOUT_MS)
+        return res.mapCatching { jsonObject ->
+            val data = jsonObject["data"] ?: throw Exception("Missing data field")
+            json.decodeFromJsonElement<LedState>(data)
+        }
+    }
+
+    override suspend fun setLedState(update: LedUpdateRequest): Result<GenericOkResponse> {
+        val dataStr = json.encodeToString(update)
+        val payload = """{"cmd":"set_led","data":$dataStr}"""
+        val res = executeCommand("led_saved", payload)
+        return res.mapCatching { jsonObject ->
+            json.decodeFromJsonElement<GenericOkResponse>(jsonObject)
+        }
+    }
+
     override suspend fun resetConfig(): Result<GenericOkResponse> {
         val payload = """{"cmd":"reset_config"}"""
         val res = executeCommand("reset_ok", payload)

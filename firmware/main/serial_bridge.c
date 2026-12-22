@@ -24,17 +24,51 @@ static const char *TAG = "SERIAL_BR";
 
 static bool s_usb_jtag_ready = false;
 
+static void usb_write_all(const char *data, size_t len)
+{
+    size_t sent = 0;
+    int zero_retries = 0;
+    while (sent < len) {
+        size_t chunk = len - sent;
+        if (chunk > 512) chunk = 512;
+        int w = usb_serial_jtag_write_bytes(data + sent, chunk, pdMS_TO_TICKS(150));
+        if (w > 0) {
+            sent += (size_t)w;
+            zero_retries = 0;
+        } else {
+            zero_retries++;
+            if (zero_retries >= 5) break;
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
+}
+
 static void send_json_line(const char *json_str)
 {
     if (!json_str) return;
     if (s_usb_jtag_ready) {
-        const size_t plen = strlen(SERIAL_PREFIX);
-        const size_t jlen = strlen(json_str);
-        usb_serial_jtag_write_bytes(SERIAL_PREFIX, plen, pdMS_TO_TICKS(20));
-        usb_serial_jtag_write_bytes(json_str, jlen, pdMS_TO_TICKS(50));
-        usb_serial_jtag_write_bytes("\n", 1, pdMS_TO_TICKS(20));
+        usb_write_all(SERIAL_PREFIX, strlen(SERIAL_PREFIX));
+        usb_write_all(json_str, strlen(json_str));
+        usb_write_all("\n", 1);
     } else {
         printf("%s%s\n", SERIAL_PREFIX, json_str);
+        fflush(stdout);
+    }
+}
+
+static void send_typed_data_json(const char *type, const char *data_json)
+{
+    if (!type || !data_json) return;
+    char head[64];
+    int hlen = snprintf(head, sizeof(head), "{\"type\":\"%s\",\"data\":", type);
+    if (hlen <= 0) return;
+    if (s_usb_jtag_ready) {
+        usb_write_all(SERIAL_PREFIX, strlen(SERIAL_PREFIX));
+        usb_write_all(head, (size_t)hlen);
+        usb_write_all(data_json, strlen(data_json));
+        usb_write_all("}\n", 2);
+    } else {
+        printf("%s%s%s}\n", SERIAL_PREFIX, head, data_json);
         fflush(stdout);
     }
 }
@@ -72,26 +106,14 @@ static void handle_line(const char *line)
     } else if (strcmp(cmd, "get_status") == 0) {
         char *st = sr_engine_get_status_json_alloc();
         if (st) {
-            cJSON *resp = cJSON_CreateObject();
-            cJSON_AddStringToObject(resp, "type", "status");
-            cJSON *data = cJSON_Parse(st);
+            send_typed_data_json("status", st);
             free(st);
-            if (data) cJSON_AddItemToObject(resp, "data", data);
-            char *out = cJSON_PrintUnformatted(resp);
-            cJSON_Delete(resp);
-            if (out) { send_json_line(out); free(out); }
         }
     } else if (strcmp(cmd, "get_config") == 0) {
         char *cfg_s = config_store_get_json_alloc();
         if (cfg_s) {
-            cJSON *resp = cJSON_CreateObject();
-            cJSON_AddStringToObject(resp, "type", "config");
-            cJSON *data = cJSON_Parse(cfg_s);
+            send_typed_data_json("config", cfg_s);
             free(cfg_s);
-            if (data) cJSON_AddItemToObject(resp, "data", data);
-            char *out = cJSON_PrintUnformatted(resp);
-            cJSON_Delete(resp);
-            if (out) { send_json_line(out); free(out); }
         }
     } else if (strcmp(cmd, "set_config") == 0) {
         cJSON *data = cJSON_GetObjectItem(root, "data");
@@ -134,26 +156,14 @@ static void handle_line(const char *line)
     } else if (strcmp(cmd, "mic_test") == 0) {
         char *mt = mic_i2s_run_test_json_alloc();
         if (mt) {
-            cJSON *resp = cJSON_CreateObject();
-            cJSON_AddStringToObject(resp, "type", "mic_test");
-            cJSON *data = cJSON_Parse(mt);
+            send_typed_data_json("mic_test", mt);
             free(mt);
-            if (data) cJSON_AddItemToObject(resp, "data", data);
-            char *out = cJSON_PrintUnformatted(resp);
-            cJSON_Delete(resp);
-            if (out) { send_json_line(out); free(out); }
         }
     } else if (strcmp(cmd, "get_led") == 0) {
         char *led_s = wled_fx_get_state_json_alloc();
         if (led_s) {
-            cJSON *resp = cJSON_CreateObject();
-            cJSON_AddStringToObject(resp, "type", "led");
-            cJSON *data = cJSON_Parse(led_s);
+            send_typed_data_json("led", led_s);
             free(led_s);
-            if (data) cJSON_AddItemToObject(resp, "data", data);
-            char *out = cJSON_PrintUnformatted(resp);
-            cJSON_Delete(resp);
-            if (out) { send_json_line(out); free(out); }
         }
     } else if (strcmp(cmd, "set_led") == 0) {
         cJSON *data = cJSON_GetObjectItem(root, "data");
