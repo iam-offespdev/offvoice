@@ -305,11 +305,39 @@ data class SrConfig(
 )
 
 @Serializable
+data class FeedbackConfig(
+    @SerialName("rgb_en") val rgbEn: Boolean = true,
+    @SerialName("rgb_pin") val rgbPin: Int = 48,
+    @SerialName("wake_color") val wakeColor: String = "#00E5FF",
+    @SerialName("listen_color") val listenColor: String = "#0055FF",
+    @SerialName("ok_color") val okColor: String = "#00FF66",
+    @SerialName("err_color") val errColor: String = "#FF2233",
+    @SerialName("timeout_color") val timeoutColor: String = "#FF8800",
+    @SerialName("gpio_en") val gpioEn: Boolean = false,
+    @SerialName("gpio_pin") val gpioPin: Int = -1,
+    @SerialName("pin_wake") val pinWake: Int = -1,
+    @SerialName("pin_listen") val pinListen: Int = -1,
+    @SerialName("pin_ok") val pinOk: Int = -1,
+    @SerialName("buzzer_en") val buzzerEn: Boolean = false,
+    @SerialName("buzzer_pin") val buzzerPin: Int = -1,
+    @SerialName("chime_wake") val chimeWake: Boolean = true,
+    @SerialName("chime_ok") val chimeOk: Boolean = true,
+    @SerialName("chime_err") val chimeErr: Boolean = true,
+    @SerialName("chime_timeout") val chimeTimeout: Boolean = false,
+    @SerialName("wake_hz") val wakeHz: Int = 1950,
+    @SerialName("ok_hz") val okHz: Int = 2200,
+    @SerialName("err_hz") val errHz: Int = 620,
+    @SerialName("timeout_hz") val timeoutHz: Int = 900,
+    @SerialName("night_mode") val nightMode: Boolean = false
+)
+
+@Serializable
 data class FullDeviceConfig(
     @SerialName("device_name") val deviceName: String = "Voice Studio S3",
     val wifi: WifiConfig = WifiConfig(),
     val mic: MicConfig = MicConfig(),
     val sr: SrConfig = SrConfig(),
+    val fb: FeedbackConfig = FeedbackConfig(),
     val led: LedConfig = LedConfig(),
     val nodes: List<NodeConfig> = emptyList(),
     val scenes: List<SceneConfig> = emptyList(),

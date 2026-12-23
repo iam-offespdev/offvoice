@@ -217,6 +217,10 @@ esp_err_t action_engine_execute(const vs_action_t *a)
     if (strcmp(a->type, "espnow") == 0) {
         return espnow_bridge_send_action(a);
     }
+    if (strcmp(a->type, "feedback") == 0) {
+        action_engine_feedback(a->value);
+        return ESP_OK;
+    }
     if (strcmp(a->type, "scene") == 0) {
         vs_scene_t sc;
         if (!config_store_get_scene(a->value, &sc)) {
@@ -490,35 +494,141 @@ void action_engine_chime(int pattern)
     }
 }
 
-void action_engine_status_feedback(int mode)
-{
-    int led_pin = -1;
-    char led_type[16] = {0};
-    config_store_get_status_led(&led_pin, led_type, sizeof(led_type));
-    if (led_pin < 0 || strcmp(led_type, "none") == 0) {
-        return;
-    }
-    if (strcmp(led_type, "ws2812") == 0 && wled_fx_is_pin_active(led_pin)) {
-        return; // Don't clobber active WLED effect on the same pin
-    }
+static volatile uint32_t s_fb_seq = 0;
 
+static void parse_hex_rgb(const char *hex, bool night, uint8_t *r, uint8_t *g, uint8_t *b)
+{
+    unsigned int rv = 0, gv = 0, bv = 0;
+    if (hex && hex[0] == '#' && strlen(hex) >= 7) {
+        sscanf(hex + 1, "%2x%2x%2x", &rv, &gv, &bv);
+    }
+    float scale = night ? 0.20f : 0.45f;
+    *r = (uint8_t)((float)rv * scale);
+    *g = (uint8_t)((float)gv * scale);
+    *b = (uint8_t)((float)bv * scale);
+}
+
+static void fb_set_rgb(const vs_feedback_t *fb, const char *hex)
+{
+    if (!fb->rgb_en || fb->rgb_pin < 0 || !config_store_is_safe_gpio(fb->rgb_pin)) return;
+    if (wled_fx_is_pin_active(fb->rgb_pin)) return;
     vs_action_t a;
     memset(&a, 0, sizeof(a));
-    a.pin = led_pin;
+    strcpy(a.type, "rgb");
+    a.pin = fb->rgb_pin;
     a.num_leds = 1;
+    if (hex) parse_hex_rgb(hex, fb->night_mode, (uint8_t *)&a.r, (uint8_t *)&a.g, (uint8_t *)&a.b);
+    action_engine_execute(&a);
+}
 
-    if (strcmp(led_type, "ws2812") == 0) {
-        strcpy(a.type, "rgb");
-        if (mode == 1) { // listening = cyan
-            a.r = 0; a.g = 28; a.b = 36;
-        } else if (mode == 2) { // matched = green
-            a.r = 0; a.g = 40; a.b = 0;
-        } else { // idle = dim off
-            a.r = 0; a.g = 0; a.b = 0;
+static void fb_set_gpio(int pin, bool on)
+{
+    if (pin < 0 || !config_store_is_safe_gpio(pin)) return;
+    vs_action_t a;
+    memset(&a, 0, sizeof(a));
+    strcpy(a.type, on ? "gpio_high" : "gpio_low");
+    a.pin = pin;
+    action_engine_execute(&a);
+}
+
+static void fb_beep(const vs_feedback_t *fb, int freq_hz, int dur_ms)
+{
+    if (!fb->buzzer_en || fb->night_mode || fb->buzzer_pin < 0 || !config_store_is_safe_gpio(fb->buzzer_pin)) return;
+    vs_action_t b;
+    memset(&b, 0, sizeof(b));
+    strcpy(b.type, "buzzer");
+    b.pin = fb->buzzer_pin;
+    b.freq_hz = freq_hz;
+    b.duration_ms = dur_ms;
+    action_engine_execute(&b);
+}
+
+static void feedback_task(void *arg)
+{
+    uint32_t packed = (uint32_t)(uintptr_t)arg;
+    int state = (int)(packed & 0xFF);
+    uint32_t my_seq = (packed >> 8);
+    vs_feedback_t fb;
+    config_store_get_feedback(&fb);
+
+    bool g_en = fb.gpio_en && fb.gpio_pin >= 0;
+
+    if (state == FB_IDLE) {
+        fb_set_rgb(&fb, NULL);
+        if (g_en) fb_set_gpio(fb.gpio_pin, false);
+        fb_set_gpio(fb.pin_wake, false);
+        fb_set_gpio(fb.pin_listen, false);
+        fb_set_gpio(fb.pin_ok, false);
+    } else if (state == FB_WAKE) {
+        fb_set_rgb(&fb, fb.wake_color);
+        if (g_en) fb_set_gpio(fb.gpio_pin, true);
+        fb_set_gpio(fb.pin_wake, true);
+        fb_set_gpio(fb.pin_listen, false);
+        fb_set_gpio(fb.pin_ok, false);
+        if (fb.chime_wake) fb_beep(&fb, fb.wake_hz, 65);
+        vTaskDelay(pdMS_TO_TICKS(180));
+        if ((s_fb_seq & 0xFFFFFFU) == my_seq) {
+            // Transition smoothly to Listening state!
+            fb_set_rgb(&fb, fb.listen_color);
+            fb_set_gpio(fb.pin_wake, false);
+            fb_set_gpio(fb.pin_listen, true);
         }
-        action_engine_execute(&a);
-    } else if (strcmp(led_type, "gpio") == 0) {
-        strcpy(a.type, mode == 0 ? "gpio_low" : "gpio_high");
-        action_engine_execute(&a);
+    } else if (state == FB_LISTEN) {
+        fb_set_rgb(&fb, fb.listen_color);
+        if (g_en) fb_set_gpio(fb.gpio_pin, true);
+        fb_set_gpio(fb.pin_wake, false);
+        fb_set_gpio(fb.pin_listen, true);
+        fb_set_gpio(fb.pin_ok, false);
+    } else if (state == FB_OK) {
+        fb_set_rgb(&fb, fb.ok_color);
+        if (g_en) fb_set_gpio(fb.gpio_pin, true);
+        fb_set_gpio(fb.pin_ok, true);
+        if (fb.chime_ok) {
+            fb_beep(&fb, fb.ok_hz, 55);
+            vTaskDelay(pdMS_TO_TICKS(75));
+            if ((s_fb_seq & 0xFFFFFFU) == my_seq) fb_beep(&fb, fb.ok_hz + 350, 65);
+        }
+        vTaskDelay(pdMS_TO_TICKS(320));
+        if ((s_fb_seq & 0xFFFFFFU) == my_seq) {
+            fb_set_gpio(fb.pin_ok, false);
+        }
+    } else if (state == FB_ERROR) {
+        fb_set_rgb(&fb, fb.err_color);
+        if (fb.chime_err) fb_beep(&fb, fb.err_hz, 110);
+        for (int k = 0; k < 3; k++) {
+            if ((s_fb_seq & 0xFFFFFFU) != my_seq) break;
+            if (g_en) fb_set_gpio(fb.gpio_pin, (k % 2) == 0);
+            fb_set_rgb(&fb, (k % 2) == 0 ? fb.err_color : NULL);
+            vTaskDelay(pdMS_TO_TICKS(90));
+        }
+        if ((s_fb_seq & 0xFFFFFFU) == my_seq) {
+            fb_set_rgb(&fb, fb.listen_color);
+            if (g_en) fb_set_gpio(fb.gpio_pin, true);
+        }
+    } else if (state == FB_TIMEOUT) {
+        fb_set_rgb(&fb, fb.timeout_color);
+        if (fb.chime_timeout) fb_beep(&fb, fb.timeout_hz, 100);
+        vTaskDelay(pdMS_TO_TICKS(350));
+        if ((s_fb_seq & 0xFFFFFFU) == my_seq) {
+            fb_set_rgb(&fb, NULL);
+            if (g_en) fb_set_gpio(fb.gpio_pin, false);
+            fb_set_gpio(fb.pin_wake, false);
+            fb_set_gpio(fb.pin_listen, false);
+            fb_set_gpio(fb.pin_ok, false);
+        }
     }
+    vTaskDelete(NULL);
+}
+
+void action_engine_feedback(int state)
+{
+    uint32_t seq = (++s_fb_seq) & 0xFFFFFFU;
+    uint32_t packed = (seq << 8) | ((uint32_t)state & 0xFFU);
+    xTaskCreate(feedback_task, "vs_fb", 3584, (void *)(uintptr_t)packed, 3, NULL);
+}
+
+void action_engine_status_feedback(int mode)
+{
+    int mapped = (mode == 1) ? FB_LISTEN : (mode == 2 ? FB_OK : FB_IDLE);
+    action_engine_feedback(mapped);
 }

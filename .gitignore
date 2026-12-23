@@ -6,6 +6,11 @@ firmware/sdkconfig.old
 firmware/dependencies.lock
 firmware/managed_components/
 
+# ESP32-C3 standalone node build artifacts
+firmware_node_c3/build/
+firmware_node_c3/sdkconfig
+firmware_node_c3/sdkconfig.old
+
 # Android Studio / Gradle local artifacts
 android/.gradle/
 android/.idea/

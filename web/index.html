@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./src/styles.css" />
+  <link rel="stylesheet" href="./src/styles.css?v=20261223g" />
 </head>
 <body>
   <div class="crt-ambient" aria-hidden="true"></div>
@@ -103,14 +103,14 @@
         <div class="sb-theme-box">
           <div class="sb-theme-label mono">PHOSPHOR</div>
           <div class="theme-switcher" role="group" aria-label="CRT phosphor theme">
-            <button class="theme-btn active" data-theme-set="green" title="Phosphor Green">
-              <span class="swatch swatch-green"></span>GRN
+            <button class="theme-btn" data-theme-set="white" title="White Phosphor">
+              <span class="swatch swatch-white"></span>White
             </button>
-            <button class="theme-btn" data-theme-set="amber" title="Warm Amber">
-              <span class="swatch swatch-amber"></span>AMB
+            <button class="theme-btn" data-theme-set="amber" title="Classic IBM Amber">
+              <span class="swatch swatch-amber"></span>IBM
             </button>
-            <button class="theme-btn" data-theme-set="ice" title="Ice Cyan">
-              <span class="swatch swatch-ice"></span>ICE
+            <button class="theme-btn active" data-theme-set="green" title="CRT Green">
+              <span class="swatch swatch-green"></span>Green
             </button>
           </div>
         </div>
@@ -335,25 +335,67 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
                     <option value="1">Strict (DET_MODE_95)</option>
                   </select>
                 </div>
-                <div><label>Chime Buzzer GPIO (-1 off)</label><input id="u_bzpin" type="number" min="-1" max="48" value="-1" /></div>
-                <div>
-                  <label>Audio Chime Feedback</label>
-                  <select id="u_chime"><option value="false">Disabled</option><option value="true">Enabled (Wake/OK/Err)</option></select>
+              </div>
+              <div class="field-group-title mono">MULTI-OUTPUT STATUS FEEDBACK (COMBINE ANY!)</div>
+              <div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--surface-2);display:flex;flex-direction:column;gap:10px">
+                <div class="fields-grid">
+                  <div>
+                    <label>WS2812 RGB Status</label>
+                    <select id="fb_rgb_en"><option value="true">Enabled</option><option value="false">Disabled</option></select>
+                  </div>
+                  <div><label>WS2812 GPIO (-1 off)</label><input id="fb_rgb_pin" type="number" min="-1" max="48" value="48" /></div>
+                  <div>
+                    <label>Normal GPIO LED</label>
+                    <select id="fb_gpio_en"><option value="false">Disabled</option><option value="true">Enabled</option></select>
+                  </div>
+                  <div><label>Single LED GPIO (-1 off)</label><input id="fb_gpio_pin" type="number" min="-1" max="48" value="-1" /></div>
+                </div>
+                <div class="fields-grid">
+                  <div><label>Dedicated Wake LED</label><input id="fb_pw" type="number" min="-1" max="48" value="-1" /></div>
+                  <div><label>Dedicated Listen LED</label><input id="fb_pl" type="number" min="-1" max="48" value="-1" /></div>
+                  <div><label>Dedicated OK LED</label><input id="fb_po" type="number" min="-1" max="48" value="-1" /></div>
+                  <div>
+                    <label>Night Mode (Dim+Mute)</label>
+                    <select id="fb_night"><option value="false">Off</option><option value="true">On</option></select>
+                  </div>
+                </div>
+                <div class="fields-grid">
+                  <div><label>Wake Color</label><input id="fb_cw" type="color" value="#00e5ff" /></div>
+                  <div><label>Listen Color</label><input id="fb_cl" type="color" value="#0055ff" /></div>
+                  <div><label>OK Color</label><input id="fb_co" type="color" value="#00ff66" /></div>
+                  <div><label>Error Color</label><input id="fb_ce" type="color" value="#ff2233" /></div>
+                  <div><label>Timeout Color</label><input id="fb_ct" type="color" value="#ff8800" /></div>
+                </div>
+                <div class="fields-grid">
+                  <div>
+                    <label>Buzzer Chimes</label>
+                    <select id="fb_bz_en"><option value="false">Disabled</option><option value="true">Enabled</option></select>
+                  </div>
+                  <div><label>Buzzer GPIO (-1 off)</label><input id="fb_bz_pin" type="number" min="-1" max="48" value="-1" /></div>
+                  <div><label>Wake Hz</label><input id="fb_whz" type="number" min="200" max="6000" value="1950" /></div>
+                  <div><label>OK Hz</label><input id="fb_ohz" type="number" min="200" max="6000" value="2200" /></div>
+                  <div><label>Error Hz</label><input id="fb_ehz" type="number" min="150" max="6000" value="620" /></div>
+                  <div><label>Timeout Hz</label><input id="fb_thz" type="number" min="150" max="6000" value="900" /></div>
+                </div>
+                <div class="inline-actions" style="flex-wrap:wrap;gap:8px;font-size:11px">
+                  <label style="display:flex;align-items:center;gap:4px"><input id="fb_bw" type="checkbox" checked /> Wake Beep</label>
+                  <label style="display:flex;align-items:center;gap:4px"><input id="fb_bo" type="checkbox" checked /> OK Beep</label>
+                  <label style="display:flex;align-items:center;gap:4px"><input id="fb_be" type="checkbox" checked /> Error Beep</label>
+                  <label style="display:flex;align-items:center;gap:4px"><input id="fb_bt" type="checkbox" /> Timeout Beep</label>
+                </div>
+                <div class="inline-actions" style="flex-wrap:wrap;gap:6px">
+                  <button class="btn ghost btn-xs" type="button" data-fbtest="1" disabled>Test Wake</button>
+                  <button class="btn ghost btn-xs" type="button" data-fbtest="2" disabled>Test Listen</button>
+                  <button class="btn success btn-xs" type="button" data-fbtest="3" disabled>Test OK</button>
+                  <button class="btn danger btn-xs" type="button" data-fbtest="4" disabled>Test Error</button>
+                  <button class="btn ghost btn-xs" type="button" data-fbtest="5" disabled>Test Timeout</button>
                 </div>
               </div>
-
-              <div class="field-group-title mono">STATUS INDICATOR</div>
-              <div class="fields-grid">
-                <div><label>Status LED GPIO</label><input id="u_sled" type="number" min="-1" max="48" /></div>
-                <div>
-                  <label>Status LED Type</label>
-                  <select id="u_stype">
-                    <option value="ws2812">WS2812 RGB</option>
-                    <option value="gpio">Normal GPIO LED</option>
-                    <option value="none">Disabled</option>
-                  </select>
-                </div>
-              </div>
+              <!-- hidden legacy inputs kept in sync -->
+              <input id="u_sled" type="hidden" value="48" />
+              <select id="u_stype" style="display:none"><option value="ws2812">ws2812</option><option value="gpio">gpio</option><option value="none">none</option></select>
+              <input id="u_bzpin" type="hidden" value="-1" />
+              <select id="u_chime" style="display:none"><option value="false">false</option><option value="true">true</option></select>
 
               <div class="field-group-title mono" style="margin-top:16px">VOICEPRINT LOCK (OWNER ONLY · AUTO-LEARN)</div>
               <div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--surface-2)">
@@ -681,6 +723,6 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
   </div>
 
   <div id="toast" class="toast"></div>
-  <script type="module" src="./src/app.js"></script>
+  <script type="module" src="./src/app.js?v=20261223g"></script>
 </body>
 </html>

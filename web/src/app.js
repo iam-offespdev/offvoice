@@ -123,7 +123,7 @@ function esc(str) {
 }
 
 const THEME_KEY = "vs_crt_theme";
-const VALID_THEMES = ["green", "amber", "ice"];
+const VALID_THEMES = ["white", "amber", "green"];
 
 function getThemeColors() {
   const cs = getComputedStyle(document.documentElement);
@@ -376,6 +376,7 @@ function setUsbUiConnected(connected) {
     (id) => ($(id).disabled = !connected)
   );
     if ($("btnNodeRefresh")) $("btnNodeRefresh").disabled = !connected;
+    document.querySelectorAll("[data-fbtest]").forEach((b) => (b.disabled = !connected));
     if ($("btnNodeAdd")) $("btnNodeAdd").disabled = !connected;
     if ($("btnNodeSave")) $("btnNodeSave").disabled = !connected;
     if (!connected) {
@@ -617,6 +618,31 @@ function fillUsbForms(c) {
   $("u_stype").value = c.sr.status_led_type;
   if ($("u_bzpin")) $("u_bzpin").value = c.sr.buzzer_pin ?? -1;
   if ($("u_chime")) $("u_chime").value = String(!!c.sr.chime_enabled);
+  const fb = c.fb || {};
+  const setV = (id, v) => { if ($(id)) $(id).value = v; };
+  setV("fb_rgb_en", String(fb.rgb_en ?? (c.sr.status_led_type === "ws2812")));
+  setV("fb_rgb_pin", fb.rgb_pin ?? (c.sr.status_led_type === "ws2812" ? c.sr.status_led_pin : 48));
+  setV("fb_gpio_en", String(fb.gpio_en ?? (c.sr.status_led_type === "gpio")));
+  setV("fb_gpio_pin", fb.gpio_pin ?? (c.sr.status_led_type === "gpio" ? c.sr.status_led_pin : -1));
+  setV("fb_pw", fb.pin_wake ?? -1);
+  setV("fb_pl", fb.pin_listen ?? -1);
+  setV("fb_po", fb.pin_ok ?? -1);
+  setV("fb_night", String(!!fb.night_mode));
+  setV("fb_cw", fb.wake_color || "#00e5ff");
+  setV("fb_cl", fb.listen_color || "#0055ff");
+  setV("fb_co", fb.ok_color || "#00ff66");
+  setV("fb_ce", fb.err_color || "#ff2233");
+  setV("fb_ct", fb.timeout_color || "#ff8800");
+  setV("fb_bz_en", String(fb.buzzer_en ?? !!c.sr.chime_enabled));
+  setV("fb_bz_pin", fb.buzzer_pin ?? c.sr.buzzer_pin ?? -1);
+  setV("fb_whz", fb.wake_hz ?? 1950);
+  setV("fb_ohz", fb.ok_hz ?? 2200);
+  setV("fb_ehz", fb.err_hz ?? 620);
+  setV("fb_thz", fb.timeout_hz ?? 900);
+  if ($("fb_bw")) $("fb_bw").checked = fb.chime_wake ?? true;
+  if ($("fb_bo")) $("fb_bo").checked = fb.chime_ok ?? true;
+  if ($("fb_be")) $("fb_be").checked = fb.chime_err ?? true;
+  if ($("fb_bt")) $("fb_bt").checked = !!fb.chime_timeout;
   $("u_ap_ssid").value = c.wifi.ap_ssid || "";
   $("u_ap_pass").value = c.wifi.ap_pass || "";
   $("u_sta_ssid").value = c.wifi.sta_ssid || "";
@@ -640,8 +666,33 @@ function collectUsbForms() {
     wake_mode: +($("u_wmode")?.value ?? 0),
     status_led_pin: +$("u_sled").value,
     status_led_type: $("u_stype").value,
-    buzzer_pin: $("u_bzpin") ? +$("u_bzpin").value : -1,
-    chime_enabled: $("u_chime") ? $("u_chime").value === "true" : false,
+    buzzer_pin: $("fb_bz_pin") ? +$("fb_bz_pin").value : -1,
+    chime_enabled: $("fb_bz_en") ? $("fb_bz_en").value === "true" : false,
+  };
+  usbCfg.fb = {
+    rgb_en: $("fb_rgb_en")?.value === "true",
+    rgb_pin: +($("fb_rgb_pin")?.value ?? 48),
+    wake_color: $("fb_cw")?.value || "#00e5ff",
+    listen_color: $("fb_cl")?.value || "#0055ff",
+    ok_color: $("fb_co")?.value || "#00ff66",
+    err_color: $("fb_ce")?.value || "#ff2233",
+    timeout_color: $("fb_ct")?.value || "#ff8800",
+    gpio_en: $("fb_gpio_en")?.value === "true",
+    gpio_pin: +($("fb_gpio_pin")?.value ?? -1),
+    pin_wake: +($("fb_pw")?.value ?? -1),
+    pin_listen: +($("fb_pl")?.value ?? -1),
+    pin_ok: +($("fb_po")?.value ?? -1),
+    buzzer_en: $("fb_bz_en")?.value === "true",
+    buzzer_pin: +($("fb_bz_pin")?.value ?? -1),
+    chime_wake: !!$("fb_bw")?.checked,
+    chime_ok: !!$("fb_bo")?.checked,
+    chime_err: !!$("fb_be")?.checked,
+    chime_timeout: !!$("fb_bt")?.checked,
+    wake_hz: +($("fb_whz")?.value ?? 1950),
+    ok_hz: +($("fb_ohz")?.value ?? 2200),
+    err_hz: +($("fb_ehz")?.value ?? 620),
+    timeout_hz: +($("fb_thz")?.value ?? 900),
+    night_mode: $("fb_night")?.value === "true",
   };
   usbCfg.wifi = {
     ap_ssid: $("u_ap_ssid").value.trim(),
@@ -767,7 +818,9 @@ function generateNodeIno(nd) {
 #define HEARTBEAT_MS     10000
 #define DEBOUNCE_MS      50
 
-const uint8_t HUB_MAC[6] = { ${macBytes} };
+// Broadcast heartbeat works in ALL Hub Wi-Fi modes (SoftAP MAC, STA MAC, AP+STA)
+const uint8_t BCAST_MAC[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+const uint8_t HUB_MAC[6] = { ${macBytes} }; // reference only
 Preferences g_prefs;
 
 struct ChSlot {
@@ -814,7 +867,7 @@ static ChSlot* findByPin(int pin) {
 static void sendHeartbeat() {
   char msg[128];
   int n = snprintf(msg, sizeof(msg), "{\\"v\\":1,\\"hb\\":1,\\"id\\":%d,\\"name\\":\\"%s\\",\\"st\\":%lu}", NODE_ID, NODE_NAME, (unsigned long)getStateMask());
-  esp_now_send(HUB_MAC, (const uint8_t*)msg, n);
+  esp_now_send(BCAST_MAC, (const uint8_t*)msg, n);
 }
 static void allOff() {
   for (int i = 0; i < CH_COUNT; i++) { g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], false, false); }
@@ -874,11 +927,12 @@ void setup() {
   if (MASTER_BTN_PIN >= 0) pinMode(MASTER_BTN_PIN, INPUT_PULLUP);
   WiFi.mode(WIFI_STA); WiFi.disconnect();
   esp_wifi_set_channel(DEFAULT_CHANNEL, WIFI_SECOND_CHAN_NONE);
+  // esp_wifi_set_max_tx_power(34); // 8.5 dBm fix if ESP32-C3 SuperMini heartbeats fail
   Serial.printf("\\n=== OffVoice Node: %s (ID=%d, CH=%d, CHs=%d, Boot=%d) ===\\nMAC: %s\\n", NODE_NAME, NODE_ID, DEFAULT_CHANNEL, CH_COUNT, BOOT_MODE, WiFi.macAddress().c_str());
   if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init failed"); return; }
   esp_now_register_recv_cb(onRecv);
   esp_now_peer_info_t peer = {};
-  memcpy(peer.peer_addr, HUB_MAC, 6);
+  memcpy(peer.peer_addr, BCAST_MAC, 6);
   peer.channel = DEFAULT_CHANNEL; peer.encrypt = false;
   esp_now_add_peer(&peer);
   sendHeartbeat();
@@ -970,18 +1024,26 @@ function renderNodesView() {
             (c, ci) => {
               const isOn = online && !!(stateMask & (1 << ci));
               const stateBadge = online
-                ? `<span class="node-status-pill mono ${isOn ? "online" : ""}" style="padding:2px 6px;font-size:9px">${isOn ? "ON" : "OFF"}</span>`
+                ? `<span class="node-ch-state mono ${isOn ? "online" : ""}">${isOn ? "ON" : "OFF"}</span>`
                 : "";
               return `<div class="node-ch-row ${cf.chErr.has(ci) ? "has-err" : ""}">
-                <div><label>CH${ci + 1} Label ${stateBadge}</label><input data-nidx="${i}" data-cidx="${ci}" data-ck="label" value="${esc(c.label || "")}" placeholder="Light" /></div>
-                <div><label>Relay GPIO</label><input type="number" min="0" max="48" data-nidx="${i}" data-cidx="${ci}" data-ck="pin" value="${c.pin ?? 4}" /></div>
-                <div><label>Btn (-1 off)</label><input type="number" min="-1" max="48" data-nidx="${i}" data-cidx="${ci}" data-ck="btn_pin" value="${c.btn_pin ?? -1}" /></div>
-                <div><label>Timer s (0=off)</label><input type="number" min="0" max="86400" data-nidx="${i}" data-cidx="${ci}" data-ck="timer_s" value="${c.timer_s ?? 0}" /></div>
-                <div class="node-ch-btns">
-                  <button class="btn success btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="1" title="Turn ON">ON</button>
-                  <button class="btn ghost btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="0" title="Turn OFF">OFF</button>
-                  <button class="btn ghost btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="2" title="Toggle">T</button>
-                  ${nd.channels.length > 1 ? `<button class="btn danger btn-xs" data-cdel="${i}" data-cidx="${ci}" title="Remove channel">&#x2715;</button>` : ""}
+                <div class="node-ch-top">
+                  <div class="node-ch-meta">
+                    <span class="node-ch-idx mono">CH${ci + 1}</span>
+                    ${stateBadge}
+                  </div>
+                  <div class="node-ch-btns">
+                    <button class="btn success btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="1" title="Turn ON">ON</button>
+                    <button class="btn ghost btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="0" title="Turn OFF">OFF</button>
+                    <button class="btn ghost btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="2" title="Toggle">T</button>
+                    ${nd.channels.length > 1 ? `<button class="btn danger btn-xs" data-cdel="${i}" data-cidx="${ci}" title="Remove channel">&#x2715;</button>` : ""}
+                  </div>
+                </div>
+                <div class="node-ch-inputs">
+                  <div><label>Label</label><input data-nidx="${i}" data-cidx="${ci}" data-ck="label" value="${esc(c.label || "")}" placeholder="Light" /></div>
+                  <div><label>Relay GPIO</label><input type="number" min="0" max="48" data-nidx="${i}" data-cidx="${ci}" data-ck="pin" value="${c.pin ?? 4}" /></div>
+                  <div><label>Btn (-1 off)</label><input type="number" min="-1" max="48" data-nidx="${i}" data-cidx="${ci}" data-ck="btn_pin" value="${c.btn_pin ?? -1}" /></div>
+                  <div><label>Timer (s)</label><input type="number" min="0" max="86400" data-nidx="${i}" data-cidx="${ci}" data-ck="timer_s" value="${c.timer_s ?? 0}" /></div>
                 </div>
               </div>`;
             }
@@ -995,15 +1057,15 @@ function renderNodesView() {
             <div class="node-title-row">
               <span class="node-dot ${online ? "online" : ""}"></span>
               <span class="node-id-badge mono">#${nd.id}</span>
-              <strong style="font-size:14px">${esc(nd.name || "Node " + nd.id)}</strong>
+              <strong>${esc(nd.name || "Node " + nd.id)}</strong>
               <span class="pin-chip mono" style="font-size:9px">${esc(nd.board)}</span>
             </div>
             <span class="node-status-pill mono ${online ? "online" : ""}">${esc(stText)}</span>
           </div>
-          <div class="fields-grid">
+          <div class="node-fields-grid">
             <div><label>Room / Node Name</label><input data-nidx="${i}" data-nk="name" value="${esc(nd.name || "")}" placeholder="e.g. Kitchen" /></div>
             <div><label>Board Type</label><select data-nidx="${i}" data-nk="board"><option value="esp32s3" ${nd.board === "esp32s3" ? "selected" : ""}>ESP32-S3</option><option value="esp32" ${nd.board === "esp32" ? "selected" : ""}>ESP32 Classic</option><option value="esp32c3" ${nd.board === "esp32c3" ? "selected" : ""}>ESP32-C3</option></select></div>
-            <div><label>MAC (${esc(autoMac)})</label><input data-nidx="${i}" data-nk="mac" value="${esc(nd.mac || "")}" placeholder="AA:BB:CC:DD:EE:FF" /></div>
+            <div class="span-full"><label>MAC (${esc(autoMac)})</label><input data-nidx="${i}" data-nk="mac" value="${esc(nd.mac || "")}" placeholder="AA:BB:CC:DD:EE:FF" /></div>
             <div><label>Relay Polarity</label><select data-nidx="${i}" data-nk="active_low"><option value="false" ${!nd.active_low ? "selected" : ""}>Active HIGH</option><option value="true" ${nd.active_low ? "selected" : ""}>Active LOW</option></select></div>
             <div><label>Power-Cut Recovery</label><select data-nidx="${i}" data-nk="boot_mode"><option value="0" ${nd.boot_mode === 0 ? "selected" : ""}>All OFF (Safe)</option><option value="1" ${nd.boot_mode === 1 ? "selected" : ""}>All ON</option><option value="2" ${nd.boot_mode === 2 ? "selected" : ""}>Restore Last State</option></select></div>
             <div><label>Master Btn (-1 off)</label><input type="number" min="-1" max="48" data-nidx="${i}" data-nk="master_btn_pin" value="${nd.master_btn_pin ?? -1}" /></div>
@@ -1016,7 +1078,7 @@ function renderNodesView() {
           <div class="node-ch-list">${chHtml}</div>
           ${cf.errors.length ? `<div class="node-err mono">${cf.errors.map(esc).join("<br>")}</div>` : ""}
           ${cf.warnings.length ? `<div class="node-warn mono">${cf.warnings.map(esc).join(" · ")}</div>` : ""}
-          <details style="margin-top:8px"><summary class="mono" style="font-size:11px;color:var(--text-muted);cursor:pointer">Wiring Table (${esc(nd.board)})</summary><div class="table-wrap" style="margin-top:6px"><table><thead><tr><th>Channel</th><th>Relay IN</th><th>Button</th><th>Timer</th></tr></thead><tbody>${wireRows}</tbody></table></div></details>
+          <details class="node-wiring"><summary class="mono">Wiring Table (${esc(nd.board)})</summary><div class="table-wrap" style="margin-top:6px"><table><thead><tr><th>Channel</th><th>Relay IN</th><th>Button</th><th>Timer</th></tr></thead><tbody>${wireRows}</tbody></table></div></details>
           <div class="node-actions">
             <button class="btn primary btn-xs" data-ncopy="${i}">Copy .ino</button>
             <button class="btn ghost btn-xs" data-ndl="${i}">Download .ino</button>
@@ -1374,6 +1436,12 @@ $("btnUsbLedApply")?.addEventListener("click", applyUsbLed);
 ["u_l_fx", "u_l_ms"].forEach((id) => $(id)?.addEventListener("change", applyUsbLed));
 ["u_l_col", "u_l_bri", "u_l_spd", "u_l_int"].forEach((id) => $(id)?.addEventListener("input", applyUsbLed));
 
+document.querySelectorAll("[data-fbtest]").forEach((el) =>
+  el.addEventListener("click", () => {
+    if (!serialClient) return;
+    serialClient.send({ cmd: "test_action", action: { type: "feedback", value: +el.dataset.fbtest } }).catch((e) => toast(e.message, false));
+  })
+);
 $("btnNodeRefresh")?.addEventListener("click", () => {
   serialClient?.send({ cmd: "get_nodes" }).catch(() => {});
 });

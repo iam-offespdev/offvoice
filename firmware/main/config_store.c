@@ -121,6 +121,29 @@ static void load_defaults(vs_config_t *c)
     safe_copy(c->status_led_type, sizeof(c->status_led_type), "ws2812");
     c->buzzer_pin = -1;
     c->chime_enabled = false;
+    c->fb.rgb_en = true;
+    c->fb.rgb_pin = 48;
+    safe_copy(c->fb.wake_color, sizeof(c->fb.wake_color), "#00E5FF");
+    safe_copy(c->fb.listen_color, sizeof(c->fb.listen_color), "#0055FF");
+    safe_copy(c->fb.ok_color, sizeof(c->fb.ok_color), "#00FF66");
+    safe_copy(c->fb.err_color, sizeof(c->fb.err_color), "#FF2233");
+    safe_copy(c->fb.timeout_color, sizeof(c->fb.timeout_color), "#FF8800");
+    c->fb.gpio_en = false;
+    c->fb.gpio_pin = -1;
+    c->fb.pin_wake = -1;
+    c->fb.pin_listen = -1;
+    c->fb.pin_ok = -1;
+    c->fb.buzzer_en = false;
+    c->fb.buzzer_pin = -1;
+    c->fb.chime_wake = true;
+    c->fb.chime_ok = true;
+    c->fb.chime_err = true;
+    c->fb.chime_timeout = false;
+    c->fb.wake_hz = 1950;
+    c->fb.ok_hz = 2200;
+    c->fb.err_hz = 620;
+    c->fb.timeout_hz = 900;
+    c->fb.night_mode = false;
 
     c->led_pin = 48;
     c->led_count = 1;
@@ -180,6 +203,31 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
     cJSON_AddStringToObject(sr, "status_led_type", c->status_led_type);
     cJSON_AddNumberToObject(sr, "buzzer_pin", c->buzzer_pin);
     cJSON_AddBoolToObject(sr, "chime_enabled", c->chime_enabled);
+
+    cJSON *fb = cJSON_AddObjectToObject(root, "fb");
+    cJSON_AddBoolToObject(fb, "rgb_en", c->fb.rgb_en);
+    cJSON_AddNumberToObject(fb, "rgb_pin", c->fb.rgb_pin);
+    cJSON_AddStringToObject(fb, "wake_color", c->fb.wake_color);
+    cJSON_AddStringToObject(fb, "listen_color", c->fb.listen_color);
+    cJSON_AddStringToObject(fb, "ok_color", c->fb.ok_color);
+    cJSON_AddStringToObject(fb, "err_color", c->fb.err_color);
+    cJSON_AddStringToObject(fb, "timeout_color", c->fb.timeout_color);
+    cJSON_AddBoolToObject(fb, "gpio_en", c->fb.gpio_en);
+    cJSON_AddNumberToObject(fb, "gpio_pin", c->fb.gpio_pin);
+    cJSON_AddNumberToObject(fb, "pin_wake", c->fb.pin_wake);
+    cJSON_AddNumberToObject(fb, "pin_listen", c->fb.pin_listen);
+    cJSON_AddNumberToObject(fb, "pin_ok", c->fb.pin_ok);
+    cJSON_AddBoolToObject(fb, "buzzer_en", c->fb.buzzer_en);
+    cJSON_AddNumberToObject(fb, "buzzer_pin", c->fb.buzzer_pin);
+    cJSON_AddBoolToObject(fb, "chime_wake", c->fb.chime_wake);
+    cJSON_AddBoolToObject(fb, "chime_ok", c->fb.chime_ok);
+    cJSON_AddBoolToObject(fb, "chime_err", c->fb.chime_err);
+    cJSON_AddBoolToObject(fb, "chime_timeout", c->fb.chime_timeout);
+    cJSON_AddNumberToObject(fb, "wake_hz", c->fb.wake_hz);
+    cJSON_AddNumberToObject(fb, "ok_hz", c->fb.ok_hz);
+    cJSON_AddNumberToObject(fb, "err_hz", c->fb.err_hz);
+    cJSON_AddNumberToObject(fb, "timeout_hz", c->fb.timeout_hz);
+    cJSON_AddBoolToObject(fb, "night_mode", c->fb.night_mode);
 
     cJSON *led = cJSON_AddObjectToObject(root, "led");
     cJSON_AddNumberToObject(led, "pin", c->led_pin);
@@ -568,6 +616,58 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
         if (cJSON_IsBool(item)) {
             out->chime_enabled = cJSON_IsTrue(item);
         }
+    }
+
+    cJSON *fb = cJSON_GetObjectItem(root, "fb");
+    if (cJSON_IsObject(fb)) {
+        if (cJSON_IsBool(item = cJSON_GetObjectItem(fb, "rgb_en"))) out->fb.rgb_en = cJSON_IsTrue(item);
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "rgb_pin")) && (item->valueint == -1 || config_store_is_safe_gpio(item->valueint))) out->fb.rgb_pin = item->valueint;
+        if (cJSON_IsString(item = cJSON_GetObjectItem(fb, "wake_color")) && item->valuestring[0] == '#') safe_copy(out->fb.wake_color, sizeof(out->fb.wake_color), item->valuestring);
+        if (cJSON_IsString(item = cJSON_GetObjectItem(fb, "listen_color")) && item->valuestring[0] == '#') safe_copy(out->fb.listen_color, sizeof(out->fb.listen_color), item->valuestring);
+        if (cJSON_IsString(item = cJSON_GetObjectItem(fb, "ok_color")) && item->valuestring[0] == '#') safe_copy(out->fb.ok_color, sizeof(out->fb.ok_color), item->valuestring);
+        if (cJSON_IsString(item = cJSON_GetObjectItem(fb, "err_color")) && item->valuestring[0] == '#') safe_copy(out->fb.err_color, sizeof(out->fb.err_color), item->valuestring);
+        if (cJSON_IsString(item = cJSON_GetObjectItem(fb, "timeout_color")) && item->valuestring[0] == '#') safe_copy(out->fb.timeout_color, sizeof(out->fb.timeout_color), item->valuestring);
+        if (cJSON_IsBool(item = cJSON_GetObjectItem(fb, "gpio_en"))) out->fb.gpio_en = cJSON_IsTrue(item);
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "gpio_pin")) && (item->valueint == -1 || config_store_is_safe_gpio(item->valueint))) out->fb.gpio_pin = item->valueint;
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "pin_wake")) && (item->valueint == -1 || config_store_is_safe_gpio(item->valueint))) out->fb.pin_wake = item->valueint;
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "pin_listen")) && (item->valueint == -1 || config_store_is_safe_gpio(item->valueint))) out->fb.pin_listen = item->valueint;
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "pin_ok")) && (item->valueint == -1 || config_store_is_safe_gpio(item->valueint))) out->fb.pin_ok = item->valueint;
+        if (cJSON_IsBool(item = cJSON_GetObjectItem(fb, "buzzer_en"))) out->fb.buzzer_en = cJSON_IsTrue(item);
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "buzzer_pin")) && (item->valueint == -1 || config_store_is_safe_gpio(item->valueint))) out->fb.buzzer_pin = item->valueint;
+        if (cJSON_IsBool(item = cJSON_GetObjectItem(fb, "chime_wake"))) out->fb.chime_wake = cJSON_IsTrue(item);
+        if (cJSON_IsBool(item = cJSON_GetObjectItem(fb, "chime_ok"))) out->fb.chime_ok = cJSON_IsTrue(item);
+        if (cJSON_IsBool(item = cJSON_GetObjectItem(fb, "chime_err"))) out->fb.chime_err = cJSON_IsTrue(item);
+        if (cJSON_IsBool(item = cJSON_GetObjectItem(fb, "chime_timeout"))) out->fb.chime_timeout = cJSON_IsTrue(item);
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "wake_hz"))) out->fb.wake_hz = item->valueint < 200 ? 200 : (item->valueint > 6000 ? 6000 : item->valueint);
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "ok_hz"))) out->fb.ok_hz = item->valueint < 200 ? 200 : (item->valueint > 6000 ? 6000 : item->valueint);
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "err_hz"))) out->fb.err_hz = item->valueint < 150 ? 150 : (item->valueint > 6000 ? 6000 : item->valueint);
+        if (cJSON_IsNumber(item = cJSON_GetObjectItem(fb, "timeout_hz"))) out->fb.timeout_hz = item->valueint < 150 ? 150 : (item->valueint > 6000 ? 6000 : item->valueint);
+        if (cJSON_IsBool(item = cJSON_GetObjectItem(fb, "night_mode"))) out->fb.night_mode = cJSON_IsTrue(item);
+        // Keep legacy sr.* mirrored
+        out->buzzer_pin = out->fb.buzzer_pin;
+        out->chime_enabled = out->fb.buzzer_en;
+        if (out->fb.rgb_en && out->fb.rgb_pin >= 0) {
+            out->status_led_pin = out->fb.rgb_pin;
+            safe_copy(out->status_led_type, sizeof(out->status_led_type), "ws2812");
+        } else if (out->fb.gpio_en && out->fb.gpio_pin >= 0) {
+            out->status_led_pin = out->fb.gpio_pin;
+            safe_copy(out->status_led_type, sizeof(out->status_led_type), "gpio");
+        }
+    } else if (cJSON_IsObject(sr)) {
+        // Legacy config migration: preserve user's existing status_led / buzzer settings cleanly!
+        if (strcmp(out->status_led_type, "ws2812") == 0 && out->status_led_pin >= 0) {
+            out->fb.rgb_en = true;
+            out->fb.rgb_pin = out->status_led_pin;
+        } else if (strcmp(out->status_led_type, "gpio") == 0 && out->status_led_pin >= 0) {
+            out->fb.rgb_en = false;
+            out->fb.gpio_en = true;
+            out->fb.gpio_pin = out->status_led_pin;
+        } else {
+            out->fb.rgb_en = false;
+            out->fb.gpio_en = false;
+        }
+        out->fb.buzzer_en = out->chime_enabled;
+        out->fb.buzzer_pin = out->buzzer_pin;
     }
 
     cJSON *led = cJSON_GetObjectItem(root, "led");
@@ -985,8 +1085,16 @@ void config_store_get_status_led(int *out_pin, char *out_type, size_t out_type_l
 void config_store_get_buzzer(int *out_pin, bool *out_enabled)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    if (out_pin) *out_pin = s_cfg.buzzer_pin;
-    if (out_enabled) *out_enabled = s_cfg.chime_enabled;
+    if (out_pin) *out_pin = s_cfg.fb.buzzer_en ? s_cfg.fb.buzzer_pin : s_cfg.buzzer_pin;
+    if (out_enabled) *out_enabled = s_cfg.fb.buzzer_en || s_cfg.chime_enabled;
+    xSemaphoreGive(s_mutex);
+}
+
+void config_store_get_feedback(vs_feedback_t *out_fb)
+{
+    if (!out_fb) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    *out_fb = s_cfg.fb;
     xSemaphoreGive(s_mutex);
 }
 

@@ -16,6 +16,39 @@ extern "C" {
 #define VS_MAX_SCENE_STEPS 6
 #define VS_MAX_PHRASE_LEN 64
 
+#define FB_IDLE    0
+#define FB_WAKE    1
+#define FB_LISTEN  2
+#define FB_OK      3
+#define FB_ERROR   4
+#define FB_TIMEOUT 5
+
+typedef struct {
+    bool rgb_en;
+    int rgb_pin;
+    char wake_color[8];
+    char listen_color[8];
+    char ok_color[8];
+    char err_color[8];
+    char timeout_color[8];
+    bool gpio_en;
+    int gpio_pin;          // single status LED blink patterns
+    int pin_wake;          // optional dedicated Wake LED (-1 off)
+    int pin_listen;        // optional dedicated Listening LED (-1 off)
+    int pin_ok;            // optional dedicated Cmd OK LED (-1 off)
+    bool buzzer_en;
+    int buzzer_pin;
+    bool chime_wake;
+    bool chime_ok;
+    bool chime_err;
+    bool chime_timeout;
+    int wake_hz;
+    int ok_hz;
+    int err_hz;
+    int timeout_hz;
+    bool night_mode;       // dims WS2812 to 20% and mutes buzzer
+} vs_feedback_t;
+
 typedef struct {
     int pin;             // remote relay/output GPIO (0..48)
     int btn_pin;         // optional physical push button GPIO (-1 = none, INPUT_PULLUP to GND)
@@ -52,9 +85,9 @@ typedef struct {
 } vs_scene_t;
 
 typedef struct {
-    char type[24];       // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, wled, espnow, log_only
+    char type[24];       // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, wled, espnow, scene, feedback, log_only
     int pin;             // -1 = use configured LED strip pin for wled; remote GPIO for espnow
-    int value;           // pwm 0..100, or wled brightness 0..255 (0 = power off)
+    int value;           // pwm 0..100, or wled brightness 0..255 (0 = power off), or scene id
     int angle;           // servo 0..180 (local or espnow servo)
     int freq_hz;         // buzzer Hz
     int duration_ms;     // gpio_pulse / buzzer / espnow pulse ms
@@ -96,6 +129,7 @@ typedef struct {
     char status_led_type[16]; // "ws2812", "gpio", "none"
     int buzzer_pin;           // -1 = disabled
     bool chime_enabled;       // hub confirmation chimes (wake/command/error)
+    vs_feedback_t fb;         // multi-output customizable feedback (WS2812 + GPIO + 3-LED + Buzzer)
     int led_pin;
     int led_count;
     int led_brightness;
@@ -119,6 +153,7 @@ esp_err_t config_store_init(void);
 void config_store_get(vs_config_t *out_cfg);
 void config_store_get_status_led(int *out_pin, char *out_type, size_t out_type_len);
 void config_store_get_buzzer(int *out_pin, bool *out_enabled);
+void config_store_get_feedback(vs_feedback_t *out_fb);
 bool config_store_get_scene(int scene_id, vs_scene_t *out_scene);
 bool config_store_resolve_node(int node_id, char *out_mac, size_t out_mac_len, char *out_name, size_t out_name_len);
 char *config_store_get_json_alloc(void);

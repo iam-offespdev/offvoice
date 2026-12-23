@@ -270,8 +270,7 @@ static void detect_task(void *arg)
             speaker_id_begin_utterance();
             s_listening = true;
             listen_start_ms = esp_timer_get_time() / 1000LL;
-            action_engine_status_feedback(1);
-            action_engine_chime(1);
+            action_engine_feedback(FB_WAKE);
             push_event("wake", s_wn_name, 0, 1.0f);
         }
 
@@ -280,7 +279,7 @@ static void detect_task(void *arg)
             if ((now_ms - listen_start_ms) > cfg->listen_timeout_ms) {
                 s_listening = false;
                 s_afe_handle->enable_wakenet(s_afe_data);
-                action_engine_status_feedback(0);
+                action_engine_feedback(FB_TIMEOUT);
                 push_event("timeout", "Listening timeout", 0, 0.0f);
                 continue;
             }
@@ -311,7 +310,7 @@ static void detect_task(void *arg)
                         bool spk_ok = speaker_id_verify_and_adapt(&spk_score, &spk_adapted, prob >= (cfg->min_prob + 0.15f));
                         if (!spk_ok) {
                             ESP_LOGW(TAG, "REJECTED by Speaker ID (score=%.2f) cmd=%s", spk_score, disp_text);
-                            action_engine_chime(3);
+                            action_engine_feedback(FB_ERROR);
                             push_event("spk_reject", disp_text, cmd_id, spk_score);
                             s_multinet->clean(s_mn_data);
                             speaker_id_begin_utterance();
@@ -325,8 +324,7 @@ static void detect_task(void *arg)
                         xSemaphoreGive(s_state_mutex);
 
                         if (has_match) {
-                            action_engine_status_feedback(2);
-                            action_engine_chime(2);
+                            action_engine_feedback(FB_OK);
                             action_engine_execute(&matched.action);
                         }
                         push_event("command", disp_text, cmd_id, prob);
@@ -338,10 +336,10 @@ static void detect_task(void *arg)
                         } else {
                             s_listening = false;
                             s_afe_handle->enable_wakenet(s_afe_data);
-                            action_engine_status_feedback(0);
+                            action_engine_feedback(FB_IDLE);
                         }
                     } else {
-                        action_engine_chime(3);
+                        action_engine_feedback(FB_ERROR);
                         push_event("low_conf", disp_text, cmd_id, prob);
                         s_multinet->clean(s_mn_data);
                         speaker_id_begin_utterance();
@@ -350,7 +348,7 @@ static void detect_task(void *arg)
             } else if (mn_state == ESP_MN_STATE_TIMEOUT) {
                 s_listening = false;
                 s_afe_handle->enable_wakenet(s_afe_data);
-                action_engine_status_feedback(0);
+                action_engine_feedback(FB_TIMEOUT);
                 push_event("timeout", "No command heard", 0, 0.0f);
             }
         }

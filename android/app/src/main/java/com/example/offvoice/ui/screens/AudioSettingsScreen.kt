@@ -19,6 +19,7 @@ import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.offvoice.data.model.ActionConfig
 import com.example.offvoice.data.model.MicConfig
 import com.example.offvoice.data.model.SrConfig
 import com.example.offvoice.ui.MainViewModel
@@ -523,6 +524,99 @@ fun AudioSettingsScreen(
                             }
                         )
                     }
+                }
+            }
+        }
+
+        // 3B. Multi-Output Status Feedback (WS2812 + Normal GPIO LED + 3-LED + Buzzer + Night Mode)
+        var fbRgbEn by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.rgbEn) }
+        var fbRgbPin by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.rgbPin.toString()) }
+        var fbGpioEn by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.gpioEn) }
+        var fbGpioPin by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.gpioPin.toString()) }
+        var fbPinWake by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.pinWake.toString()) }
+        var fbPinListen by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.pinListen.toString()) }
+        var fbPinOk by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.pinOk.toString()) }
+        var fbBzEn by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.buzzerEn) }
+        var fbBzPin by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.buzzerPin.toString()) }
+        var fbNight by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.nightMode) }
+        var fbCw by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.chimeWake) }
+        var fbCo by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.chimeOk) }
+        var fbCe by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.chimeErr) }
+        var fbCt by remember(configLoadVersion) { mutableStateOf(currentConfig.fb.chimeTimeout) }
+
+        val syncFb = {
+            val latest = viewModel.editedConfig.value ?: currentConfig
+            viewModel.updateConfig(
+                latest.copy(
+                    fb = latest.fb.copy(
+                        rgbEn = fbRgbEn,
+                        rgbPin = fbRgbPin.toIntOrNull() ?: -1,
+                        gpioEn = fbGpioEn,
+                        gpioPin = fbGpioPin.toIntOrNull() ?: -1,
+                        pinWake = fbPinWake.toIntOrNull() ?: -1,
+                        pinListen = fbPinListen.toIntOrNull() ?: -1,
+                        pinOk = fbPinOk.toIntOrNull() ?: -1,
+                        buzzerEn = fbBzEn,
+                        buzzerPin = fbBzPin.toIntOrNull() ?: -1,
+                        nightMode = fbNight,
+                        chimeWake = fbCw,
+                        chimeOk = fbCo,
+                        chimeErr = fbCe,
+                        chimeTimeout = fbCt
+                    )
+                )
+            )
+        }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(crt.surface, RoundedCornerShape(14.dp))
+                .border(1.dp, crt.border, RoundedCornerShape(14.dp))
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    text = "MULTI-OUTPUT FEEDBACK (COMBINE ANY!)",
+                    fontSize = 12.sp,
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = crt.accent
+                )
+                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = fbRgbPin, onValueChange = { fbRgbPin = it.take(3); syncFb() }, label = { Text("WS2812 Pin") }, singleLine = true, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = fbRgbEn, onCheckedChange = { fbRgbEn = it; syncFb() })
+                }
+                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = fbGpioPin, onValueChange = { fbGpioPin = it.take(3); syncFb() }, label = { Text("Normal LED Pin") }, singleLine = true, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = fbGpioEn, onCheckedChange = { fbGpioEn = it; syncFb() })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = fbPinWake, onValueChange = { fbPinWake = it.take(3); syncFb() }, label = { Text("Wake") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = fbPinListen, onValueChange = { fbPinListen = it.take(3); syncFb() }, label = { Text("Listen") }, singleLine = true, modifier = Modifier.weight(1f))
+                    OutlinedTextField(value = fbPinOk, onValueChange = { fbPinOk = it.take(3); syncFb() }, label = { Text("OK") }, singleLine = true, modifier = Modifier.weight(1f))
+                }
+                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    OutlinedTextField(value = fbBzPin, onValueChange = { fbBzPin = it.take(3); syncFb() }, label = { Text("Buzzer Pin") }, singleLine = true, modifier = Modifier.weight(1f))
+                    Spacer(Modifier.width(8.dp))
+                    Switch(checked = fbBzEn, onCheckedChange = { fbBzEn = it; syncFb() })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    FilterChip(selected = fbCw, onClick = { fbCw = !fbCw; syncFb() }, label = { Text("Wake", fontSize = 10.sp) })
+                    FilterChip(selected = fbCo, onClick = { fbCo = !fbCo; syncFb() }, label = { Text("OK", fontSize = 10.sp) })
+                    FilterChip(selected = fbCe, onClick = { fbCe = !fbCe; syncFb() }, label = { Text("Err", fontSize = 10.sp) })
+                    FilterChip(selected = fbCt, onClick = { fbCt = !fbCt; syncFb() }, label = { Text("T/O", fontSize = 10.sp) })
+                }
+                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Night Mode (Dim RGB + Mute Buzzer)", fontSize = 11.sp, color = crt.textSoft)
+                    Switch(checked = fbNight, onCheckedChange = { fbNight = it; syncFb() })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    PhosphorButton(text = "Wake", onClick = { viewModel.testAction(ActionConfig(type = "feedback", value = 1)) }, modifier = Modifier.weight(1f))
+                    PhosphorButton(text = "OK", onClick = { viewModel.testAction(ActionConfig(type = "feedback", value = 3)) }, isPrimary = true, modifier = Modifier.weight(1f))
+                    PhosphorButton(text = "Err", onClick = { viewModel.testAction(ActionConfig(type = "feedback", value = 4)) }, modifier = Modifier.weight(1f))
                 }
             }
         }
