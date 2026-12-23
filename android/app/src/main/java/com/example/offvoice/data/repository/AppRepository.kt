@@ -546,6 +546,29 @@ class AppRepository(
             errors.add("Wi-Fi AP password must be empty (open) or at least 8 characters.")
         }
 
+        // Validate ESP-NOW Nodes (GPIO conflicts & reserved Flash/PSRAM pins 26..37)
+        config.nodes.forEach { nd ->
+            val usedPins = mutableMapOf<Int, String>()
+            val chs = if (nd.channels.isNotEmpty()) nd.channels else listOf(com.example.offvoice.data.model.NodeChannelConfig(pin = nd.defaultPin))
+            chs.forEachIndexed { idx, ch ->
+                val chNum = idx + 1
+                if (ch.pin !in 0..48 || ch.pin in 26..37) {
+                    errors.add("Node '${nd.name}' CH$chNum: invalid/reserved relay GPIO ${ch.pin} (avoid 26..37).")
+                } else {
+                    val prev = usedPins.put(ch.pin, "CH$chNum Relay")
+                    if (prev != null) errors.add("Node '${nd.name}': GPIO conflict on ${ch.pin} ($prev & CH$chNum Relay).")
+                }
+                if (ch.btnPin != -1) {
+                    if (ch.btnPin !in 0..48 || ch.btnPin in 26..37) {
+                        errors.add("Node '${nd.name}' CH$chNum: invalid/reserved button GPIO ${ch.btnPin} (avoid 26..37).")
+                    } else {
+                        val prev = usedPins.put(ch.btnPin, "CH$chNum Button")
+                        if (prev != null) errors.add("Node '${nd.name}': GPIO conflict on ${ch.btnPin} ($prev & CH$chNum Button).")
+                    }
+                }
+            }
+        }
+
         // Validate WLED Strip Config
         validateGpioPin(config.led.pin, "WLED Strip GPIO")
         if (config.led.numLeds !in 1..300) {

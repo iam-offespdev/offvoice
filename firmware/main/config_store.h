@@ -11,14 +11,23 @@ extern "C" {
 
 #define VS_MAX_COMMANDS 80
 #define VS_MAX_NODES 16
+#define VS_MAX_NODE_CHANNELS 8
 #define VS_MAX_PHRASE_LEN 64
+
+typedef struct {
+    int pin;             // remote relay/output GPIO (0..48)
+    int btn_pin;         // optional physical push button GPIO (-1 = none, INPUT_PULLUP to GND)
+    char label[16];      // e.g. "Light", "Fan", "Plug"
+} vs_node_ch_t;
 
 typedef struct {
     int id;
     char name[24];
     char mac[18];        // "" = auto/broadcast, or "AA:BB:CC:DD:EE:FF"
-    int default_pin;     // default GPIO/relay pin for quick test & .ino template
+    int default_pin;     // primary/first GPIO (kept synced with channels[0].pin)
     bool active_low;     // relay polarity (true = LOW turns relay ON)
+    int channel_count;
+    vs_node_ch_t channels[VS_MAX_NODE_CHANNELS];
 } vs_node_t;
 
 typedef struct {

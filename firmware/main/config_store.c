@@ -199,6 +199,17 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
         cJSON_AddStringToObject(no, "mac", nd->mac);
         cJSON_AddNumberToObject(no, "default_pin", nd->default_pin);
         cJSON_AddBoolToObject(no, "active_low", nd->active_low);
+        cJSON *chs = cJSON_AddArrayToObject(no, "channels");
+        int cc = nd->channel_count > 0 ? nd->channel_count : 1;
+        if (cc > VS_MAX_NODE_CHANNELS) cc = VS_MAX_NODE_CHANNELS;
+        for (int k = 0; k < cc; k++) {
+            const vs_node_ch_t *ch = &nd->channels[k];
+            cJSON *co = cJSON_CreateObject();
+            cJSON_AddNumberToObject(co, "pin", nd->channel_count > 0 ? ch->pin : nd->default_pin);
+            cJSON_AddNumberToObject(co, "btn_pin", nd->channel_count > 0 ? ch->btn_pin : -1);
+            cJSON_AddStringToObject(co, "label", (nd->channel_count > 0 && ch->label[0]) ? ch->label : "Relay 1");
+            cJSON_AddItemToArray(chs, co);
+        }
         cJSON_AddItemToArray(nodes, no);
     }
 
@@ -598,6 +609,81 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
             if (nd.default_pin < 0 || nd.default_pin > 48) nd.default_pin = 2;
             cJSON *al = cJSON_GetObjectItem(obj, "active_low");
             nd.active_low = cJSON_IsBool(al) && cJSON_IsTrue(al);
+
+            // Parse multi-channel relays + optional push buttons (and validate GPIO conflicts!)
+            cJSON *chs = cJSON_GetObjectItem(obj, "channels");
+            if (cJSON_IsArray(chs) && cJSON_GetArraySize(chs) > 0) {
+                int nc = cJSON_GetArraySize(chs);
+                if (nc > VS_MAX_NODE_CHANNELS) nc = VS_MAX_NODE_CHANNELS;
+                int used_pins[VS_MAX_NODE_CHANNELS * 2];
+                int used_n = 0;
+                for (int k = 0; k < nc; k++) {
+                    cJSON *co = cJSON_GetArrayItem(chs, k);
+                    if (!cJSON_IsObject(co)) continue;
+                    vs_node_ch_t ch;
+                    memset(&ch, 0, sizeof(ch));
+                    cJSON *cp = cJSON_GetObjectItem(co, "pin");
+                    ch.pin = cJSON_IsNumber(cp) ? cp->valueint : -1;
+                    cJSON *cb = cJSON_GetObjectItem(co, "btn_pin");
+                    ch.btn_pin = cJSON_IsNumber(cb) ? cb->valueint : -1;
+                    cJSON *cl = cJSON_GetObjectItem(co, "label");
+                    if (cJSON_IsString(cl) && cl->valuestring[0]) {
+                        safe_copy(ch.label, sizeof(ch.label), cl->valuestring);
+                    } else {
+                        snprintf(ch.label, sizeof(ch.label), "Relay %u", (unsigned)((k + 1) % 10));
+                    }
+
+                    if (ch.pin < 0 || ch.pin > 48) {
+                        cJSON_Delete(root);
+                        snprintf(err_buf, err_len, "node '%s' CH%d invalid output GPIO %d", nd.name, k + 1, ch.pin);
+                        return false;
+                    }
+                    if (ch.pin >= 26 && ch.pin <= 37) {
+                        cJSON_Delete(root);
+                        snprintf(err_buf, err_len, "node '%s' CH%d GPIO %d reserved (26-37)", nd.name, k + 1, ch.pin);
+                        return false;
+                    }
+                    for (int u = 0; u < used_n; u++) {
+                        if (used_pins[u] == ch.pin) {
+                            cJSON_Delete(root);
+                            snprintf(err_buf, err_len, "GPIO conflict on node '%s': GPIO %d used twice", nd.name, ch.pin);
+                            return false;
+                        }
+                    }
+                    used_pins[used_n++] = ch.pin;
+
+                    if (ch.btn_pin != -1) {
+                        if (ch.btn_pin < 0 || ch.btn_pin > 48) {
+                            cJSON_Delete(root);
+                            snprintf(err_buf, err_len, "node '%s' CH%d invalid button GPIO %d", nd.name, k + 1, ch.btn_pin);
+                            return false;
+                        }
+                        if (ch.btn_pin >= 26 && ch.btn_pin <= 37) {
+                            cJSON_Delete(root);
+                            snprintf(err_buf, err_len, "node '%s' CH%d button GPIO %d reserved (26-37)", nd.name, k + 1, ch.btn_pin);
+                            return false;
+                        }
+                        for (int u = 0; u < used_n; u++) {
+                            if (used_pins[u] == ch.btn_pin) {
+                                cJSON_Delete(root);
+                                snprintf(err_buf, err_len, "GPIO conflict on node '%s': button GPIO %d already assigned", nd.name, ch.btn_pin);
+                                return false;
+                            }
+                        }
+                        used_pins[used_n++] = ch.btn_pin;
+                    }
+                    nd.channels[nd.channel_count++] = ch;
+                }
+                if (nd.channel_count > 0) {
+                    nd.default_pin = nd.channels[0].pin;
+                }
+            } else {
+                // Legacy single-pin fallback
+                nd.channel_count = 1;
+                nd.channels[0].pin = nd.default_pin;
+                nd.channels[0].btn_pin = -1;
+                safe_copy(nd.channels[0].label, sizeof(nd.channels[0].label), "Relay 1");
+            }
             out->nodes[out->node_count++] = nd;
         }
     }

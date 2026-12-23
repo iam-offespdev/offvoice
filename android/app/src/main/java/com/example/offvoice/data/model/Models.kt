@@ -108,12 +108,23 @@ data class ActionConfig(
 )
 
 @Serializable
+data class NodeChannelConfig(
+    val pin: Int = 4,
+    @SerialName("btn_pin") val btnPin: Int = -1,
+    val label: String = "Light"
+)
+
+@Serializable
 data class NodeConfig(
     val id: Int = 1,
     val name: String = "Room 1",
     val mac: String = "",
-    @SerialName("default_pin") val defaultPin: Int = 2,
-    @SerialName("active_low") val activeLow: Boolean = false
+    @SerialName("default_pin") val defaultPin: Int = 4,
+    @SerialName("active_low") val activeLow: Boolean = false,
+    val channels: List<NodeChannelConfig> = listOf(
+        NodeChannelConfig(pin = 4, btnPin = 13, label = "Light"),
+        NodeChannelConfig(pin = 5, btnPin = 14, label = "Fan")
+    )
 )
 
 @Serializable

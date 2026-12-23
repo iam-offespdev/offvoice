@@ -5,15 +5,19 @@ import android.content.ClipboardManager
 import android.content.Context
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Delete
+import androidx.compose.material.icons.filled.Edit
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Save
 import androidx.compose.material3.*
@@ -27,11 +31,55 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.offvoice.data.model.ActionConfig
+import com.example.offvoice.data.model.NodeChannelConfig
 import com.example.offvoice.data.model.NodeConfig
 import com.example.offvoice.ui.MainViewModel
 import com.example.offvoice.ui.components.PhosphorButton
 import com.example.offvoice.ui.components.PhosphorChip
 import com.example.offvoice.ui.theme.LocalCrtColors
+
+private const val MAX_NODE_CH = 8
+private val DEFAULT_RELAY_PINS = listOf(4, 5, 16, 17, 18, 21, 22, 23)
+private val DEFAULT_BTN_PINS = listOf(13, 14, 19, 25)
+private val FALLBACK_PINS = listOf(2, 13, 14, 15, 19, 25, 38, 39)
+
+private fun resizeChannels(chState: MutableList<NodeChannelConfig>, targetCount: Int) {
+    val n = targetCount.coerceIn(1, MAX_NODE_CH)
+    while (chState.size > n) chState.removeAt(chState.lastIndex)
+    while (chState.size < n) {
+        val used = chState.flatMap { listOf(it.pin, it.btnPin) }.toSet()
+        val rp = DEFAULT_RELAY_PINS.firstOrNull { it !in used } ?: FALLBACK_PINS.firstOrNull { it !in used } ?: 2
+        val bp = if (chState.size < 4) DEFAULT_BTN_PINS.firstOrNull { it !in used && it != rp } ?: -1 else -1
+        chState.add(NodeChannelConfig(pin = rp, btnPin = bp, label = "Relay ${chState.size + 1}"))
+    }
+}
+
+private fun findNodeConflicts(channels: List<NodeChannelConfig>): List<String> {
+    val errors = mutableListOf<String>()
+    val used = mutableMapOf<Int, String>()
+    channels.forEachIndexed { idx, ch ->
+        val num = idx + 1
+        when {
+            ch.pin !in 0..48 -> errors.add("CH$num invalid relay GPIO ${ch.pin}")
+            ch.pin in 26..37 -> errors.add("CH$num GPIO ${ch.pin} reserved (26-37)")
+            else -> {
+                val prev = used.put(ch.pin, "CH$num Relay")
+                if (prev != null) errors.add("Conflict: GPIO ${ch.pin} ($prev & CH$num Relay)")
+            }
+        }
+        if (ch.btnPin != -1) {
+            when {
+                ch.btnPin !in 0..48 -> errors.add("CH$num invalid button GPIO ${ch.btnPin}")
+                ch.btnPin in 26..37 -> errors.add("CH$num button GPIO ${ch.btnPin} reserved (26-37)")
+                else -> {
+                    val prev = used.put(ch.btnPin, "CH$num Button")
+                    if (prev != null) errors.add("Conflict: GPIO ${ch.btnPin} ($prev & CH$num Button)")
+                }
+            }
+        }
+    }
+    return errors
+}
 
 private fun generateNodeIno(node: NodeConfig, hubMac: String, channel: Int): String {
     val cleanMac = hubMac.ifBlank { "68:9D:D2:C3:48:C8" }
@@ -41,11 +89,16 @@ private fun generateNodeIno(node: NodeConfig, hubMac: String, channel: Int): Str
     } else {
         "0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF"
     }
+    val chs = node.channels.ifEmpty { listOf(NodeChannelConfig(pin = node.defaultPin, btnPin = -1, label = "Light")) }
     val safeName = node.name.replace("\"", "")
+    val rows = chs.joinToString(",\n") { c ->
+        "  { ${c.pin}, ${c.btnPin}, \"${c.label.replace("\"", "")}\", false, 0, HIGH, HIGH, 0 }"
+    }
     return """
 /*
- * OffVoice Remote ESP-NOW Node — $safeName (ID: ${node.id})
- * Hub MAC: $cleanMac | Channel: $channel
+ * OffVoice Multi-Channel ESP-NOW Node — $safeName (ID: ${node.id})
+ * Hub MAC: $cleanMac | Channel: $channel | Channels: ${chs.size}
+ * Supports physical push buttons (INPUT_PULLUP to GND) + live heartbeat
  * Requires: ArduinoJson library (ESP32 / C3 / S3)
  */
 #include <Arduino.h>
@@ -57,28 +110,25 @@ private fun generateNodeIno(node: NodeConfig, hubMac: String, channel: Int): Str
 #define NODE_ID          ${node.id}
 #define NODE_NAME        "$safeName"
 #define DEFAULT_CHANNEL  $channel
-#define DEFAULT_PIN      ${node.defaultPin}
 #define RELAY_ACTIVE_LOW ${if (node.activeLow) 1 else 0}
 #define HEARTBEAT_MS     10000
+#define DEBOUNCE_MS      50
 
 const uint8_t HUB_MAC[6] = { $macBytes };
-struct PinSlot { int pin; bool used; bool state; unsigned long pulseOffAt; };
-static PinSlot g_pins[16];
+struct ChSlot { int pin; int btnPin; const char* label; bool state; unsigned long pulseOffAt; int lastBtnRead; int stableBtn; unsigned long lastDebounceMs; };
+static ChSlot g_ch[] = {
+$rows
+};
+static const int CH_COUNT = sizeof(g_ch) / sizeof(g_ch[0]);
 static unsigned long g_lastHb = 0;
 
-static PinSlot* getSlot(int pin) {
-  for (int i = 0; i < 16; i++) if (g_pins[i].used && g_pins[i].pin == pin) return &g_pins[i];
-  for (int i = 0; i < 16; i++) if (!g_pins[i].used) {
-    g_pins[i] = { pin, true, false, 0 };
-    pinMode(pin, OUTPUT);
-    digitalWrite(pin, RELAY_ACTIVE_LOW ? HIGH : LOW);
-    return &g_pins[i];
-  }
-  return nullptr;
+static void writeRelay(ChSlot& s, bool on) {
+  s.state = on;
+  digitalWrite(s.pin, on ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
 }
-static void setPin(PinSlot* s, bool on) {
-  s->state = on;
-  digitalWrite(s->pin, on ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
+static ChSlot* findByPin(int pin) {
+  for (int i = 0; i < CH_COUNT; i++) if (g_ch[i].pin == pin) return &g_ch[i];
+  return nullptr;
 }
 static void sendHeartbeat() {
   char msg[96];
@@ -91,18 +141,19 @@ static void handleMsg(const char* json) {
   int id = doc["id"] | 0;
   if (id != 0 && id != NODE_ID) return;
   const char* op = doc["op"] | "on";
-  int pin = doc["pin"] | DEFAULT_PIN;
+  int pin = doc["pin"] | g_ch[0].pin;
   int val = doc["val"] | 0;
   int dur = doc["dur"] | 300;
-  PinSlot* s = getSlot(pin); if (!s) return;
-  if (!strcmp(op, "on")) { s->pulseOffAt = 0; setPin(s, true); }
-  else if (!strcmp(op, "off")) { s->pulseOffAt = 0; setPin(s, false); }
-  else if (!strcmp(op, "toggle")) { s->pulseOffAt = 0; setPin(s, !s->state); }
-  else if (!strcmp(op, "pulse")) { setPin(s, true); s->pulseOffAt = millis() + constrain(dur, 20, 10000); }
-  else if (!strcmp(op, "pwm")) { s->pulseOffAt = 0; analogWrite(pin, map(constrain(val, 0, 100), 0, 100, 0, 255)); }
+  ChSlot* s = findByPin(pin);
+  if (!s) return;
+  if (!strcmp(op, "on")) { s->pulseOffAt = 0; writeRelay(*s, true); }
+  else if (!strcmp(op, "off")) { s->pulseOffAt = 0; writeRelay(*s, false); }
+  else if (!strcmp(op, "toggle")) { s->pulseOffAt = 0; writeRelay(*s, !s->state); }
+  else if (!strcmp(op, "pulse")) { writeRelay(*s, true); s->pulseOffAt = millis() + constrain(dur, 20, 10000); }
+  else if (!strcmp(op, "pwm")) { s->pulseOffAt = 0; analogWrite(s->pin, map(constrain(val, 0, 100), 0, 100, 0, 255)); }
   else if (!strcmp(op, "servo")) {
     int pu = map(constrain(val, 0, 180), 0, 180, 500, 2400);
-    for (int i = 0; i < 15; i++) { digitalWrite(pin, HIGH); delayMicroseconds(pu); digitalWrite(pin, LOW); delayMicroseconds(20000 - pu); }
+    for (int i = 0; i < 15; i++) { digitalWrite(s->pin, HIGH); delayMicroseconds(pu); digitalWrite(s->pin, LOW); delayMicroseconds(20000 - pu); }
   }
   sendHeartbeat();
 }
@@ -117,6 +168,11 @@ void onRecv(const uint8_t*, const uint8_t* d, int len) {
 }
 void setup() {
   Serial.begin(115200);
+  for (int i = 0; i < CH_COUNT; i++) {
+    digitalWrite(g_ch[i].pin, RELAY_ACTIVE_LOW ? HIGH : LOW);
+    pinMode(g_ch[i].pin, OUTPUT);
+    if (g_ch[i].btnPin >= 0) pinMode(g_ch[i].btnPin, INPUT_PULLUP);
+  }
   WiFi.mode(WIFI_STA); WiFi.disconnect();
   esp_wifi_set_channel(DEFAULT_CHANNEL, WIFI_SECOND_CHAN_NONE);
   esp_now_init(); esp_now_register_recv_cb(onRecv);
@@ -124,17 +180,25 @@ void setup() {
   memcpy(peer.peer_addr, HUB_MAC, 6);
   peer.channel = DEFAULT_CHANNEL; peer.encrypt = false;
   esp_now_add_peer(&peer);
-  getSlot(DEFAULT_PIN); sendHeartbeat();
+  sendHeartbeat();
 }
 void loop() {
   unsigned long now = millis();
   if (now - g_lastHb >= HEARTBEAT_MS) { g_lastHb = now; sendHeartbeat(); }
-  for (int i = 0; i < 16; i++) {
-    if (g_pins[i].used && g_pins[i].pulseOffAt && (long)(now - g_pins[i].pulseOffAt) >= 0) {
-      g_pins[i].pulseOffAt = 0; setPin(&g_pins[i], false);
+  for (int i = 0; i < CH_COUNT; i++) {
+    if (g_ch[i].btnPin >= 0) {
+      int r = digitalRead(g_ch[i].btnPin);
+      if (r != g_ch[i].lastBtnRead) { g_ch[i].lastDebounceMs = now; g_ch[i].lastBtnRead = r; }
+      if ((now - g_ch[i].lastDebounceMs) > DEBOUNCE_MS && r != g_ch[i].stableBtn) {
+        g_ch[i].stableBtn = r;
+        if (r == LOW) { g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], !g_ch[i].state); sendHeartbeat(); }
+      }
+    }
+    if (g_ch[i].pulseOffAt && (long)(now - g_ch[i].pulseOffAt) >= 0) {
+      g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], false);
     }
   }
-  delay(10);
+  delay(8);
 }
 """.trimIndent()
 }
@@ -151,7 +215,8 @@ fun EspNowNodesScreen(
     val isSaving by viewModel.isSaving.collectAsState()
     val hasUnsaved by viewModel.hasUnsavedChanges.collectAsState()
 
-    var showCreateDialog by remember { mutableStateOf(false) }
+    var editingNode by remember { mutableStateOf<NodeConfig?>(null) }
+    var showNodeDialog by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         viewModel.refreshNodes()
@@ -189,7 +254,7 @@ fun EspNowNodesScreen(
                                 fontWeight = FontWeight.Bold,
                                 color = crt.accent
                             )
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
                                 PhosphorChip(text = "CH $channel", color = crt.accent)
                                 IconButton(onClick = { viewModel.refreshNodes() }, modifier = Modifier.size(28.dp)) {
                                     Icon(Icons.Default.Refresh, contentDescription = "Refresh", tint = crt.textSoft)
@@ -204,9 +269,12 @@ fun EspNowNodesScreen(
                         )
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                             PhosphorButton(
-                                text = "+ Create Node",
+                                text = "Create Node",
                                 icon = Icons.Default.Add,
-                                onClick = { showCreateDialog = true },
+                                onClick = {
+                                    editingNode = null
+                                    showNodeDialog = true
+                                },
                                 isPrimary = true,
                                 modifier = Modifier.weight(1f)
                             )
@@ -237,7 +305,7 @@ fun EspNowNodesScreen(
                         contentAlignment = Alignment.Center
                     ) {
                         Text(
-                            text = "No wireless nodes yet.\nTap '+ Create Node' to add Room 1, Room 2, etc.",
+                            text = "No wireless room nodes yet.\nTap 'Create Node' to add multi-relay switchboards with push buttons!",
                             fontSize = 12.sp,
                             fontFamily = FontFamily.Monospace,
                             color = crt.muted
@@ -248,6 +316,8 @@ fun EspNowNodesScreen(
                 items(nodes, key = { it.id }) { nd ->
                     val live = liveById[nd.id]
                     val online = live?.online == true
+                    val chs = nd.channels.ifEmpty { listOf(NodeChannelConfig(pin = nd.defaultPin, btnPin = -1, label = "Relay 1")) }
+                    val conflicts = findNodeConflicts(chs)
                     val statusText = when {
                         online -> "ONLINE · ${live!!.rssi} dBm · ${live.lastSeenS}s"
                         live != null && live.lastSeenS >= 0 -> "OFFLINE · ${live.lastSeenS}s"
@@ -257,7 +327,15 @@ fun EspNowNodesScreen(
                         modifier = Modifier
                             .fillMaxWidth()
                             .background(crt.surface, RoundedCornerShape(14.dp))
-                            .border(1.dp, if (online) crt.accent.copy(alpha = 0.55f) else crt.border, RoundedCornerShape(14.dp))
+                            .border(
+                                1.dp,
+                                when {
+                                    conflicts.isNotEmpty() -> crt.danger
+                                    online -> crt.accent.copy(alpha = 0.55f)
+                                    else -> crt.border
+                                },
+                                RoundedCornerShape(14.dp)
+                            )
                             .padding(14.dp)
                     ) {
                         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -274,12 +352,7 @@ fun EspNowNodesScreen(
                                             .background(if (online) crt.accent else crt.muted)
                                     )
                                     PhosphorChip(text = "#${nd.id}", color = crt.accent)
-                                    Text(
-                                        text = nd.name,
-                                        fontSize = 14.sp,
-                                        fontWeight = FontWeight.Bold,
-                                        color = crt.text
-                                    )
+                                    Text(text = nd.name, fontSize = 14.sp, fontWeight = FontWeight.Bold, color = crt.text)
                                 }
                                 Text(
                                     text = statusText,
@@ -290,22 +363,71 @@ fun EspNowNodesScreen(
                             }
 
                             Text(
-                                text = "MAC: ${nd.mac.ifBlank { live?.liveMac?.takeIf { it.isNotBlank() }?.let { "Auto ($it)" } ?: "Auto / Broadcast" }} · PIN ${nd.defaultPin} · ${if (nd.activeLow) "Active LOW" else "Active HIGH"}",
+                                text = "MAC: ${nd.mac.ifBlank { live?.liveMac?.takeIf { it.isNotBlank() }?.let { "Auto ($it)" } ?: "Auto / Broadcast" }} · ${if (nd.activeLow) "Active LOW" else "Active HIGH"}",
                                 fontSize = 11.sp,
                                 fontFamily = FontFamily.Monospace,
                                 color = crt.textSoft
                             )
 
+                            // Per-channel Relay + Push Button Controls
+                            chs.forEachIndexed { idx, ch ->
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween,
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(crt.console, RoundedCornerShape(8.dp))
+                                        .border(1.dp, crt.border, RoundedCornerShape(8.dp))
+                                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                                ) {
+                                    Column(modifier = Modifier.weight(1f)) {
+                                        Text(
+                                            text = "CH${idx + 1} · ${ch.label}",
+                                            fontSize = 12.sp,
+                                            fontWeight = FontWeight.SemiBold,
+                                            color = crt.text
+                                        )
+                                        Text(
+                                            text = "Relay G${ch.pin}${if (ch.btnPin >= 0) " · Btn G${ch.btnPin}" else " · No Btn"}",
+                                            fontSize = 10.sp,
+                                            fontFamily = FontFamily.Monospace,
+                                            color = crt.muted
+                                        )
+                                    }
+                                    Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                                        PhosphorButton(
+                                            text = "ON",
+                                            onClick = { viewModel.testAction(ActionConfig(type = "espnow", nodeId = nd.id, mac = nd.mac, pin = ch.pin, op = 1)) },
+                                            isPrimary = true
+                                        )
+                                        PhosphorButton(
+                                            text = "OFF",
+                                            onClick = { viewModel.testAction(ActionConfig(type = "espnow", nodeId = nd.id, mac = nd.mac, pin = ch.pin, op = 0)) }
+                                        )
+                                        PhosphorButton(
+                                            text = "T",
+                                            onClick = { viewModel.testAction(ActionConfig(type = "espnow", nodeId = nd.id, mac = nd.mac, pin = ch.pin, op = 2)) }
+                                        )
+                                    }
+                                }
+                            }
+
+                            if (conflicts.isNotEmpty()) {
+                                Column {
+                                    conflicts.forEach { err ->
+                                        Text(text = "• $err", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.danger)
+                                    }
+                                }
+                            }
+
                             Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
                                 PhosphorButton(
-                                    text = "ON",
-                                    onClick = { viewModel.testAction(ActionConfig(type = "espnow", nodeId = nd.id, mac = nd.mac, pin = nd.defaultPin, op = 1)) },
-                                    isPrimary = true,
-                                    modifier = Modifier.weight(1f)
-                                )
-                                PhosphorButton(
-                                    text = "OFF",
-                                    onClick = { viewModel.testAction(ActionConfig(type = "espnow", nodeId = nd.id, mac = nd.mac, pin = nd.defaultPin, op = 0)) },
+                                    text = "Edit",
+                                    icon = Icons.Default.Edit,
+                                    onClick = {
+                                        editingNode = nd
+                                        showNodeDialog = true
+                                    },
                                     modifier = Modifier.weight(1f)
                                 )
                                 PhosphorButton(
@@ -315,9 +437,10 @@ fun EspNowNodesScreen(
                                         val code = generateNodeIno(nd, hubMac, channel)
                                         val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
                                         cm.setPrimaryClip(ClipData.newPlainText("${nd.name}.ino", code))
-                                        viewModel.showMessage("Copied .ino sketch for ${nd.name}!")
+                                        viewModel.showMessage("Copied ${chs.size}-CH .ino sketch for ${nd.name}!")
                                     },
-                                    modifier = Modifier.weight(1.4f)
+                                    isPrimary = true,
+                                    modifier = Modifier.weight(1.3f)
                                 )
                                 IconButton(onClick = { viewModel.deleteNode(nd.id) }) {
                                     Icon(Icons.Default.Delete, contentDescription = "Delete", tint = crt.danger)
@@ -360,13 +483,7 @@ fun EspNowNodesScreen(
                                         text = "+ Add",
                                         onClick = {
                                             viewModel.addOrUpdateNode(
-                                                NodeConfig(
-                                                    id = 0,
-                                                    name = d.name.ifBlank { "Room Node" },
-                                                    mac = d.mac,
-                                                    defaultPin = 2,
-                                                    activeLow = false
-                                                )
+                                                NodeConfig(id = 0, name = d.name.ifBlank { "Room Node" }, mac = d.mac)
                                             )
                                         },
                                         isPrimary = true
@@ -382,45 +499,144 @@ fun EspNowNodesScreen(
         }
     }
 
-    if (showCreateDialog) {
-        var name by remember { mutableStateOf("Room ${nodes.size + 1}") }
-        var mac by remember { mutableStateOf("") }
-        var pinText by remember { mutableStateOf("2") }
-        var activeLow by remember { mutableStateOf(false) }
+    if (showNodeDialog) {
+        val base = editingNode
+        var name by remember(base) { mutableStateOf(base?.name ?: "Room ${nodes.size + 1}") }
+        var mac by remember(base) { mutableStateOf(base?.mac ?: "") }
+        var activeLow by remember(base) { mutableStateOf(base?.activeLow ?: false) }
+        val chState = remember(base) {
+            mutableStateListOf<NodeChannelConfig>().apply {
+                addAll(
+                    base?.channels?.ifEmpty { listOf(NodeChannelConfig(pin = base.defaultPin, btnPin = -1, label = "Light")) }
+                        ?: listOf(
+                            NodeChannelConfig(pin = 4, btnPin = 13, label = "Light"),
+                            NodeChannelConfig(pin = 5, btnPin = 14, label = "Fan")
+                        )
+                )
+            }
+        }
+        val conflicts = findNodeConflicts(chState.toList())
 
         AlertDialog(
-            onDismissRequest = { showCreateDialog = false },
+            onDismissRequest = { showNodeDialog = false },
             containerColor = crt.surface,
-            title = { Text("CREATE ESP-NOW NODE", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = crt.accent) },
+            title = {
+                Text(
+                    text = if (base == null) "CREATE ROOM NODE" else "EDIT ROOM NODE #${base.id}",
+                    fontFamily = FontFamily.Monospace,
+                    fontWeight = FontWeight.Bold,
+                    color = crt.accent
+                )
+            },
             text = {
-                Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedTextField(value = name, onValueChange = { name = it.take(22) }, label = { Text("Node Name (e.g. Kitchen)") }, singleLine = true)
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .heightIn(max = 460.dp)
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    OutlinedTextField(value = name, onValueChange = { name = it.take(22) }, label = { Text("Room Name") }, singleLine = true)
                     OutlinedTextField(value = mac, onValueChange = { mac = it.uppercase().take(17) }, label = { Text("MAC (blank = Auto/Broadcast)") }, singleLine = true)
-                    OutlinedTextField(value = pinText, onValueChange = { if (it.isEmpty() || it.all(Char::isDigit)) pinText = it.take(2) }, label = { Text("Default GPIO / Relay Pin") }, singleLine = true)
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
-                        Text("Active-LOW Relay", color = crt.textSoft, fontSize = 13.sp)
+                        Text("Active-LOW Relays", color = crt.textSoft, fontSize = 12.sp)
                         Switch(checked = activeLow, onCheckedChange = { activeLow = it })
+                    }
+                    HorizontalDivider(color = crt.border)
+                    Text("CHANNELS (SELECT 1–$MAX_NODE_CH)", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState())
+                    ) {
+                        for (count in 1..MAX_NODE_CH) {
+                            FilterChip(
+                                selected = chState.size == count,
+                                onClick = { resizeChannels(chState, count) },
+                                label = { Text("$count", fontFamily = FontFamily.Monospace, fontSize = 11.sp) },
+                                colors = FilterChipDefaults.filterChipColors(
+                                    selectedContainerColor = crt.accent.copy(alpha = 0.22f),
+                                    selectedLabelColor = crt.accent,
+                                )
+                            )
+                        }
+                    }
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
+                        Text("RELAYS (${chState.size}/$MAX_NODE_CH)", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                        if (chState.size < MAX_NODE_CH) {
+                            TextButton(onClick = { resizeChannels(chState, chState.size + 1) }) {
+                                Text("+ ADD RELAY", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.accent)
+                            }
+                        }
+                    }
+                    chState.forEachIndexed { idx, ch ->
+                        Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                            OutlinedTextField(
+                                value = ch.label,
+                                onValueChange = { chState[idx] = ch.copy(label = it.take(14)) },
+                                label = { Text("Label") },
+                                singleLine = true,
+                                modifier = Modifier.weight(1.3f)
+                            )
+                            OutlinedTextField(
+                                value = ch.pin.toString(),
+                                onValueChange = { v ->
+                                    if (v.isEmpty() || v.all(Char::isDigit)) {
+                                        chState[idx] = ch.copy(pin = v.toIntOrNull() ?: 0)
+                                    }
+                                },
+                                label = { Text("Relay") },
+                                singleLine = true,
+                                modifier = Modifier.weight(0.8f)
+                            )
+                            OutlinedTextField(
+                                value = ch.btnPin.toString(),
+                                onValueChange = { v ->
+                                    if (v.isEmpty() || v == "-" || v.matches(Regex("^-?\\d{1,2}$"))) {
+                                        chState[idx] = ch.copy(btnPin = v.toIntOrNull() ?: -1)
+                                    }
+                                },
+                                label = { Text("Btn") },
+                                singleLine = true,
+                                modifier = Modifier.weight(0.8f)
+                            )
+                            if (chState.size > 1) {
+                                IconButton(onClick = { chState.removeAt(idx) }, modifier = Modifier.size(28.dp)) {
+                                    Icon(Icons.Default.Delete, contentDescription = null, tint = crt.danger, modifier = Modifier.size(16.dp))
+                                }
+                            }
+                        }
+                    }
+                    if (conflicts.isNotEmpty()) {
+                        conflicts.forEach { err ->
+                            Text(text = "• $err", fontSize = 10.sp, fontFamily = FontFamily.Monospace, color = crt.danger)
+                        }
                     }
                 }
             },
             confirmButton = {
-                TextButton(onClick = {
-                    viewModel.addOrUpdateNode(
-                        NodeConfig(
-                            id = 0,
-                            name = name.trim().ifBlank { "Node ${nodes.size + 1}" },
-                            mac = mac.trim(),
-                            defaultPin = pinText.toIntOrNull()?.coerceIn(0, 48) ?: 2,
-                            activeLow = activeLow
+                TextButton(
+                    enabled = conflicts.isEmpty(),
+                    onClick = {
+                        val finalCh = chState.toList()
+                        viewModel.addOrUpdateNode(
+                            NodeConfig(
+                                id = base?.id ?: 0,
+                                name = name.trim().ifBlank { "Node ${nodes.size + 1}" },
+                                mac = mac.trim(),
+                                defaultPin = finalCh.firstOrNull()?.pin ?: 4,
+                                activeLow = activeLow,
+                                channels = finalCh
+                            )
                         )
-                    )
-                    showCreateDialog = false
-                }) {
-                    Text("CREATE", fontFamily = FontFamily.Monospace, color = crt.accent)
+                        showNodeDialog = false
+                    }
+                ) {
+                    Text(if (base == null) "CREATE" else "UPDATE", fontFamily = FontFamily.Monospace, color = if (conflicts.isEmpty()) crt.accent else crt.muted)
                 }
             },
             dismissButton = {
-                TextButton(onClick = { showCreateDialog = false }) {
+                TextButton(onClick = { showNodeDialog = false }) {
                     Text("CANCEL", fontFamily = FontFamily.Monospace, color = crt.muted)
                 }
             }

@@ -360,6 +360,16 @@ char *espnow_bridge_get_nodes_status_json_alloc(void)
         cJSON_AddBoolToObject(o, "online", online);
         cJSON_AddNumberToObject(o, "rssi", rssi);
         cJSON_AddNumberToObject(o, "last_seen_s", last_seen_s);
+        cJSON *chs = cJSON_AddArrayToObject(o, "channels");
+        int cc = nd->channel_count > 0 ? nd->channel_count : 1;
+        if (cc > VS_MAX_NODE_CHANNELS) cc = VS_MAX_NODE_CHANNELS;
+        for (int k = 0; k < cc; k++) {
+            cJSON *co = cJSON_CreateObject();
+            cJSON_AddNumberToObject(co, "pin", nd->channel_count > 0 ? nd->channels[k].pin : nd->default_pin);
+            cJSON_AddNumberToObject(co, "btn_pin", nd->channel_count > 0 ? nd->channels[k].btn_pin : -1);
+            cJSON_AddStringToObject(co, "label", (nd->channel_count > 0 && nd->channels[k].label[0]) ? nd->channels[k].label : "Relay 1");
+            cJSON_AddItemToArray(chs, co);
+        }
         cJSON_AddItemToArray(nodes_arr, o);
     }
 

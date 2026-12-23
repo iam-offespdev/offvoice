@@ -2,6 +2,7 @@ package com.example.offvoice.ui.components
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -489,9 +490,40 @@ fun CommandEditorBottomSheet(
                                     text = { Text("#${nd.id} — ${nd.name}", fontFamily = FontFamily.Monospace, color = if (espnowNodeId == nd.id) crt.accent else crt.text) },
                                     onClick = {
                                         espnowNodeId = nd.id
-                                        pinText = nd.defaultPin.toString()
+                                        pinText = (nd.channels.firstOrNull()?.pin ?: nd.defaultPin).toString()
                                         expandedNodeDropdown = false
                                     },
+                                )
+                            }
+                        }
+                    }
+                    val selectedNode = availableNodes.firstOrNull { it.id == espnowNodeId }
+                    if (selectedNode != null && selectedNode.channels.isNotEmpty()) {
+                        Spacer(modifier = Modifier.height(8.dp))
+                        Text(text = "NODE CHANNEL", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                        Spacer(modifier = Modifier.height(4.dp))
+                        Row(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .horizontalScroll(rememberScrollState()),
+                        ) {
+                            selectedNode.channels.forEachIndexed { idx, ch ->
+                                val isSel = pin == ch.pin
+                                FilterChip(
+                                    selected = isSel,
+                                    onClick = { pinText = ch.pin.toString() },
+                                    label = {
+                                        Text(
+                                            text = "CH${idx + 1} ${ch.label.ifBlank { "Relay" }} (G${ch.pin})",
+                                            fontFamily = FontFamily.Monospace,
+                                            fontSize = 11.sp,
+                                        )
+                                    },
+                                    colors = FilterChipDefaults.filterChipColors(
+                                        selectedContainerColor = crt.accent.copy(alpha = 0.2f),
+                                        selectedLabelColor = crt.accent,
+                                    ),
                                 )
                             }
                         }

@@ -1283,6 +1283,54 @@ tbody tr:hover { background: var(--accent-soft); }
   background: var(--surface-2);
 }
 
+.node-ch-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  margin-top: 2px;
+}
+.node-ch-list {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+.node-ch-row {
+  display: grid;
+  grid-template-columns: minmax(90px, 1.2fr) 68px 72px auto;
+  gap: 6px;
+  align-items: end;
+  padding: 8px;
+  border-radius: 9px;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+}
+.node-ch-row.has-err {
+  border-color: var(--danger);
+}
+.node-ch-row label {
+  font-size: 9.5px;
+  margin-bottom: 2px;
+  display: block;
+  color: var(--muted);
+}
+.node-ch-btns {
+  display: flex;
+  gap: 4px;
+  align-items: center;
+}
+.node-err {
+  font-size: 11px;
+  color: var(--danger);
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  border: 1px solid color-mix(in srgb, var(--danger) 40%, transparent);
+  border-radius: 8px;
+  padding: 6px 9px;
+}
+.node-warn {
+  font-size: 10.5px;
+  color: var(--warn);
+}
+
 /* Toast */
 .toast {
   position: fixed;

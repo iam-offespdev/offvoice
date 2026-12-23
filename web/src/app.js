@@ -66,6 +66,25 @@ let usbLedState = {
 };
 const MAX_COMMANDS = 80;
 const MAX_NODES = 16;
+const MAX_NODE_CH = 8;
+const SAFE_RELAY_PINS = [4, 5, 16, 17, 18, 21, 22, 23];
+const SAFE_BTN_PINS = [13, 14, 19, 25];
+
+function resizeNodeChannels(nd, targetCount) {
+  normalizeNode(nd);
+  const n = Math.max(1, Math.min(MAX_NODE_CH, Number(targetCount) || 1));
+  if (nd.channels.length > n) {
+    nd.channels.length = n;
+  } else {
+    while (nd.channels.length < n) {
+      const used = new Set(nd.channels.flatMap((c) => [Number(c.pin), Number(c.btn_pin)]));
+      const rPin = SAFE_RELAY_PINS.find((p) => !used.has(p)) ?? [2, 13, 14, 15, 19, 25, 38, 39].find((p) => !used.has(p)) ?? 2;
+      const bPin = nd.channels.length < 4 ? (SAFE_BTN_PINS.find((p) => !used.has(p) && p !== rPin) ?? -1) : -1;
+      nd.channels.push({ pin: rPin, btn_pin: bPin, label: `Relay ${nd.channels.length + 1}` });
+    }
+  }
+  nd.default_pin = nd.channels[0]?.pin ?? 4;
+}
 let nodesStatus = { hub_mac: "", channel: 1, nodes: [], discovered: [] };
 let nodesTimer = null;
 const micSamples = new Array(72).fill(0);
@@ -386,11 +405,22 @@ function paramInputsHtml(i, a, dis) {
   if (a.type === "espnow") {
     const op = a.op ?? 1;
     const nodeId = a.node_id ?? 0;
+    const nodes = usbCfg?.nodes || [];
+    const selectedNode = nodes.find((nd) => nd.id === nodeId);
     const nodeOpts =
       `<option value="0" ${nodeId === 0 ? "selected" : ""}>All Nodes (Broadcast)</option>` +
-      ((usbCfg?.nodes || [])
+      nodes
         .map((nd) => `<option value="${nd.id}" ${nodeId === nd.id ? "selected" : ""}>${esc(nd.name || "Node " + nd.id)}</option>`)
-        .join(""));
+        .join("");
+    const chs = selectedNode?.channels || [];
+    const pinCtrl = chs.length
+      ? paramField(
+          "Channel",
+          `<select data-idx="${i}" data-k="pin" ${dis}>${chs
+            .map((ch, ci) => `<option value="${ch.pin}" ${Number(a.pin) === Number(ch.pin) ? "selected" : ""}>CH${ci + 1} ${esc(ch.label || "Relay")} (G${ch.pin})</option>`)
+            .join("")}${chs.some((ch) => Number(ch.pin) === Number(a.pin)) ? "" : `<option value="${a.pin ?? chs[0].pin}" selected>Custom G${a.pin ?? chs[0].pin}</option>`}</select>`
+        )
+      : paramField("Pin", `<input type="number" min="0" max="48" value="${a.pin ?? 2}" data-idx="${i}" data-k="pin" ${dis} />`);
     const ops = ESPNOW_OPS.map(([k, n]) => `<option value="${k}" ${op === k ? "selected" : ""}>${n}</option>`).join("");
     const extra =
       op === 4
@@ -400,7 +430,7 @@ function paramInputsHtml(i, a, dis) {
         : op === 3
         ? paramField("ms", `<input type="number" min="20" max="10000" value="${a.duration_ms ?? 300}" data-idx="${i}" data-k="duration_ms" ${dis} />`)
         : "";
-    return `<div class="mini-params">${paramField("Node", `<select data-idx="${i}" data-k="node_id" ${dis}>${nodeOpts}</select>`)}${paramField("Pin", `<input type="number" min="0" max="48" value="${a.pin ?? 2}" data-idx="${i}" data-k="pin" ${dis} />`)}${paramField("Op", `<select data-idx="${i}" data-k="op" ${dis}>${ops}</select>`)}${extra}</div>`;
+    return `<div class="mini-params">${paramField("Node", `<select data-idx="${i}" data-k="node_id" ${dis}>${nodeOpts}</select>`)}${pinCtrl}${paramField("Op", `<select data-idx="${i}" data-k="op" ${dis}>${ops}</select>`)}${extra}</div>`;
   }
   return `<div class="mini-params">${pin}</div>`;
 }
@@ -457,7 +487,13 @@ function renderUsbCommands() {
         usbCfg.commands[i].action.mac = el.value.trim();
       } else if (el.value !== "") {
         usbCfg.commands[i].action[k] = Number(el.value);
-        if (k === "op") renderUsbCommands();
+        if (k === "node_id") {
+          const nd = (usbCfg.nodes || []).find((n) => n.id === Number(el.value));
+          if (nd?.channels?.length) usbCfg.commands[i].action.pin = nd.channels[0].pin;
+          renderUsbCommands();
+        } else if (k === "op") {
+          renderUsbCommands();
+        }
       }
     };
     el.addEventListener("input", sync);
@@ -590,17 +626,69 @@ function collectUsbForms() {
   };
 }
 
+function normalizeNode(nd) {
+  if (!Array.isArray(nd.channels) || !nd.channels.length) {
+    nd.channels = [{ pin: nd.default_pin ?? 4, btn_pin: -1, label: "Light" }];
+  }
+  nd.default_pin = nd.channels[0].pin;
+  return nd;
+}
+
+function checkNodeConflicts(nd) {
+  const errors = [];
+  const warnings = [];
+  const used = new Map();
+  const chErr = new Set();
+  (nd.channels || []).forEach((ch, idx) => {
+    const p = Number(ch.pin);
+    const bp = Number(ch.btn_pin);
+    if (isNaN(p) || p < 0 || p > 48) {
+      errors.push(`CH${idx + 1}: Invalid output GPIO ${ch.pin}`);
+      chErr.add(idx);
+    } else if (p >= 26 && p <= 37) {
+      errors.push(`CH${idx + 1}: GPIO ${p} reserved (Flash/PSRAM 26–37)`);
+      chErr.add(idx);
+    } else {
+      if (p >= 34 && p <= 39) warnings.push(`CH${idx + 1}: GPIO ${p} is input-only on classic ESP32`);
+      if (used.has(p)) {
+        errors.push(`Conflict: GPIO ${p} used by ${used.get(p)} and CH${idx + 1} Relay`);
+        chErr.add(idx);
+      } else used.set(p, `CH${idx + 1} Relay`);
+    }
+    if (bp !== -1 && !isNaN(bp)) {
+      if (bp < 0 || bp > 48) {
+        errors.push(`CH${idx + 1}: Invalid button GPIO ${ch.btn_pin}`);
+        chErr.add(idx);
+      } else if (bp >= 26 && bp <= 37) {
+        errors.push(`CH${idx + 1}: Button GPIO ${bp} reserved (26–37)`);
+        chErr.add(idx);
+      } else {
+        if (bp === 0) warnings.push(`CH${idx + 1}: GPIO 0 is BOOT strapping pin`);
+        if (used.has(bp)) {
+          errors.push(`Conflict: GPIO ${bp} used by ${used.get(bp)} and CH${idx + 1} Button`);
+          chErr.add(idx);
+        } else used.set(bp, `CH${idx + 1} Button`);
+      }
+    }
+  });
+  return { errors, warnings, chErr };
+}
+
 function generateNodeIno(nd) {
+  normalizeNode(nd);
   const hubMac = nodesStatus.hub_mac || "68:9D:D2:C3:48:C8";
   const ch = nodesStatus.channel || 1;
   const safeName = String(nd.name || `Node ${nd.id}`).replace(/"/g, "");
   const parts = /^([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2})$/.exec(hubMac);
   const macBytes = parts ? parts.slice(1).map((x) => "0x" + x.toUpperCase()).join(", ") : "0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF";
+  const chLines = nd.channels
+    .map((c) => `  { ${Number(c.pin)}, ${Number(c.btn_pin ?? -1)}, "${String(c.label || "Relay").replace(/"/g, "")}", false, 0, HIGH, HIGH, 0 }`)
+    .join(",\n");
   return `/*
- * OffVoice Remote ESP-NOW Node — ${safeName} (ID: ${nd.id})
+ * OffVoice Multi-Channel ESP-NOW Node — ${safeName} (ID: ${nd.id})
  * Auto-generated by OffVoice Studio (Hub MAC: ${hubMac}, Channel: ${ch})
- * Boards: ESP32 / ESP32-C3 / ESP32-S3 (Arduino-ESP32 v2.x & v3.x)
- * Requires: ArduinoJson library
+ * Channels: ${nd.channels.length} relay(s) + optional physical push button(s) (INPUT_PULLUP to GND)
+ * Requires: ArduinoJson library (ESP32 / ESP32-C3 / ESP32-S3)
  */
 #include <Arduino.h>
 #include <WiFi.h>
@@ -611,29 +699,36 @@ function generateNodeIno(nd) {
 #define NODE_ID          ${nd.id}
 #define NODE_NAME        "${safeName}"
 #define DEFAULT_CHANNEL  ${ch}
-#define DEFAULT_PIN      ${nd.default_pin ?? 2}
 #define RELAY_ACTIVE_LOW ${nd.active_low ? 1 : 0}
 #define HEARTBEAT_MS     10000
+#define DEBOUNCE_MS      50
 
 const uint8_t HUB_MAC[6] = { ${macBytes} };
 
-struct PinSlot { int pin; bool used; bool state; unsigned long pulseOffAt; };
-static PinSlot g_pins[16];
+struct ChSlot {
+  int pin;
+  int btnPin;
+  const char* label;
+  bool state;
+  unsigned long pulseOffAt;
+  int lastBtnRead;
+  int stableBtn;
+  unsigned long lastDebounceMs;
+};
+
+static ChSlot g_ch[] = {
+${chLines}
+};
+static const int CH_COUNT = sizeof(g_ch) / sizeof(g_ch[0]);
 static unsigned long g_lastHb = 0;
 
-static PinSlot* getSlot(int pin) {
-  for (int i = 0; i < 16; i++) if (g_pins[i].used && g_pins[i].pin == pin) return &g_pins[i];
-  for (int i = 0; i < 16; i++) if (!g_pins[i].used) {
-    g_pins[i] = { pin, true, false, 0 };
-    pinMode(pin, OUTPUT);
-    digitalWrite(pin, RELAY_ACTIVE_LOW ? HIGH : LOW);
-    return &g_pins[i];
-  }
-  return nullptr;
+static void writeRelay(ChSlot& s, bool on) {
+  s.state = on;
+  digitalWrite(s.pin, on ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
 }
-static void setPin(PinSlot* s, bool on) {
-  s->state = on;
-  digitalWrite(s->pin, on ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
+static ChSlot* findByPin(int pin) {
+  for (int i = 0; i < CH_COUNT; i++) if (g_ch[i].pin == pin) return &g_ch[i];
+  return nullptr;
 }
 static void sendHeartbeat() {
   char msg[96];
@@ -644,22 +739,29 @@ static void handleMsg(const char* json) {
   StaticJsonDocument<256> doc;
   if (deserializeJson(doc, json)) return;
   int id = doc["id"] | 0;
-  if (id != 0 && id != NODE_ID) return; // Ignore commands meant for another node
+  if (id != 0 && id != NODE_ID) return;
   const char* op = doc["op"] | "on";
-  int pin = doc["pin"] | DEFAULT_PIN;
+  int pin = doc["pin"] | g_ch[0].pin;
   int val = doc["val"] | 0;
   int dur = doc["dur"] | 300;
-  PinSlot* s = getSlot(pin); if (!s) return;
-  if (!strcmp(op, "on")) { s->pulseOffAt = 0; setPin(s, true); }
-  else if (!strcmp(op, "off")) { s->pulseOffAt = 0; setPin(s, false); }
-  else if (!strcmp(op, "toggle")) { s->pulseOffAt = 0; setPin(s, !s->state); }
-  else if (!strcmp(op, "pulse")) { setPin(s, true); s->pulseOffAt = millis() + constrain(dur, 20, 10000); }
-  else if (!strcmp(op, "pwm")) { s->pulseOffAt = 0; analogWrite(pin, map(constrain(val, 0, 100), 0, 100, 0, 255)); }
+  ChSlot* s = findByPin(pin);
+  if (!s) {
+    // Allow controlling unlisted GPIO directly
+    pinMode(pin, OUTPUT);
+    if (!strcmp(op, "on")) digitalWrite(pin, RELAY_ACTIVE_LOW ? LOW : HIGH);
+    else if (!strcmp(op, "off")) digitalWrite(pin, RELAY_ACTIVE_LOW ? HIGH : LOW);
+    return;
+  }
+  if (!strcmp(op, "on")) { s->pulseOffAt = 0; writeRelay(*s, true); }
+  else if (!strcmp(op, "off")) { s->pulseOffAt = 0; writeRelay(*s, false); }
+  else if (!strcmp(op, "toggle")) { s->pulseOffAt = 0; writeRelay(*s, !s->state); }
+  else if (!strcmp(op, "pulse")) { writeRelay(*s, true); s->pulseOffAt = millis() + constrain(dur, 20, 10000); }
+  else if (!strcmp(op, "pwm")) { s->pulseOffAt = 0; analogWrite(s->pin, map(constrain(val, 0, 100), 0, 100, 0, 255)); }
   else if (!strcmp(op, "servo")) {
     int pu = map(constrain(val, 0, 180), 0, 180, 500, 2400);
-    for (int i = 0; i < 15; i++) { digitalWrite(pin, HIGH); delayMicroseconds(pu); digitalWrite(pin, LOW); delayMicroseconds(20000 - pu); }
+    for (int i = 0; i < 15; i++) { digitalWrite(s->pin, HIGH); delayMicroseconds(pu); digitalWrite(s->pin, LOW); delayMicroseconds(20000 - pu); }
   }
-  Serial.printf("[NODE %s] op=%s pin=%d val=%d\\n", NODE_NAME, op, pin, val);
+  Serial.printf("[NODE %s] %s (%d) -> %s\\n", NODE_NAME, s->label, s->pin, op);
   sendHeartbeat();
 }
 #if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
@@ -673,28 +775,45 @@ void onRecv(const uint8_t*, const uint8_t* d, int len) {
 }
 void setup() {
   Serial.begin(115200);
+  for (int i = 0; i < CH_COUNT; i++) {
+    digitalWrite(g_ch[i].pin, RELAY_ACTIVE_LOW ? HIGH : LOW); // Prevent boot chatter
+    pinMode(g_ch[i].pin, OUTPUT);
+    if (g_ch[i].btnPin >= 0) pinMode(g_ch[i].btnPin, INPUT_PULLUP);
+  }
   WiFi.mode(WIFI_STA); WiFi.disconnect();
   esp_wifi_set_channel(DEFAULT_CHANNEL, WIFI_SECOND_CHAN_NONE);
-  Serial.printf("\\n=== OffVoice Node: %s (ID=%d, CH=%d) ===\\nMAC: %s\\n", NODE_NAME, NODE_ID, DEFAULT_CHANNEL, WiFi.macAddress().c_str());
+  Serial.printf("\\n=== OffVoice Node: %s (ID=%d, CH=%d, CHs=%d) ===\\nMAC: %s\\n", NODE_NAME, NODE_ID, DEFAULT_CHANNEL, CH_COUNT, WiFi.macAddress().c_str());
   if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init failed"); return; }
   esp_now_register_recv_cb(onRecv);
   esp_now_peer_info_t peer = {};
   memcpy(peer.peer_addr, HUB_MAC, 6);
-  peer.channel = DEFAULT_CHANNEL;
-  peer.encrypt = false;
+  peer.channel = DEFAULT_CHANNEL; peer.encrypt = false;
   esp_now_add_peer(&peer);
-  getSlot(DEFAULT_PIN);
   sendHeartbeat();
 }
 void loop() {
   unsigned long now = millis();
   if (now - g_lastHb >= HEARTBEAT_MS) { g_lastHb = now; sendHeartbeat(); }
-  for (int i = 0; i < 16; i++) {
-    if (g_pins[i].used && g_pins[i].pulseOffAt && (long)(now - g_pins[i].pulseOffAt) >= 0) {
-      g_pins[i].pulseOffAt = 0; setPin(&g_pins[i], false);
+  for (int i = 0; i < CH_COUNT; i++) {
+    // Physical push button toggle (wire button between BTN_PIN and GND)
+    if (g_ch[i].btnPin >= 0) {
+      int r = digitalRead(g_ch[i].btnPin);
+      if (r != g_ch[i].lastBtnRead) { g_ch[i].lastDebounceMs = now; g_ch[i].lastBtnRead = r; }
+      if ((now - g_ch[i].lastDebounceMs) > DEBOUNCE_MS && r != g_ch[i].stableBtn) {
+        g_ch[i].stableBtn = r;
+        if (r == LOW) {
+          g_ch[i].pulseOffAt = 0;
+          writeRelay(g_ch[i], !g_ch[i].state);
+          Serial.printf("[BTN] %s -> %s\\n", g_ch[i].label, g_ch[i].state ? "ON" : "OFF");
+          sendHeartbeat();
+        }
+      }
+    }
+    if (g_ch[i].pulseOffAt && (long)(now - g_ch[i].pulseOffAt) >= 0) {
+      g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], false);
     }
   }
-  delay(10);
+  delay(8);
 }
 `;
 }
@@ -706,13 +825,15 @@ function renderNodesView() {
   if ($("hubChBadge")) $("hubChBadge").textContent = "CH: " + (nodesStatus.channel || 1);
 
   if (!usbConnected || !usbCfg) {
-    grid.innerHTML = `<div class="empty-state surface-card"><p>Connect your OffVoice hub in <b>Command Studio (USB Serial)</b> to create nodes, view live Online/Offline indicators &amp; copy custom <code>.ino</code> sketches.</p></div>`;
+    grid.innerHTML = `<div class="empty-state surface-card"><p>Connect your OffVoice hub in <b>Command Studio (USB Serial)</b> to create nodes, configure multi-channel relays + push buttons &amp; copy custom <code>.ino</code> sketches.</p></div>`;
     $("discoveredBox")?.classList.add("hidden");
     return;
   }
 
   const liveMap = new Map((nodesStatus.nodes || []).map((n) => [n.id, n]));
-  const nodes = usbCfg.nodes || [];
+  const nodes = (usbCfg.nodes || []).map(normalizeNode);
+  let anyConflict = false;
+
   if (!nodes.length) {
     grid.innerHTML = `<div class="empty-state surface-card"><p>No ESP-NOW nodes created yet. Click <b>+ Create Node</b> above to add your first wireless room node!</p></div>`;
   } else {
@@ -720,12 +841,29 @@ function renderNodesView() {
       .map((nd, i) => {
         const live = liveMap.get(nd.id);
         const online = !!live?.online;
+        const cf = checkNodeConflicts(nd);
+        if (cf.errors.length) anyConflict = true;
         const stText = online
           ? `ONLINE · ${live.rssi} dBm · ${live.last_seen_s}s ago`
           : live && live.last_seen_s >= 0
           ? `OFFLINE · ${live.last_seen_s}s ago`
           : "WAITING HEARTBEAT";
         const autoMac = live?.live_mac && !nd.mac ? `Auto: ${live.live_mac}` : "Blank = Auto / Broadcast";
+        const chHtml = nd.channels
+          .map(
+            (c, ci) => `<div class="node-ch-row ${cf.chErr.has(ci) ? "has-err" : ""}">
+              <div><label>CH${ci + 1} Label</label><input data-nidx="${i}" data-cidx="${ci}" data-ck="label" value="${esc(c.label || "")}" placeholder="Light" /></div>
+              <div><label>Relay GPIO</label><input type="number" min="0" max="48" data-nidx="${i}" data-cidx="${ci}" data-ck="pin" value="${c.pin ?? 4}" /></div>
+              <div><label>Btn (-1 off)</label><input type="number" min="-1" max="48" data-nidx="${i}" data-cidx="${ci}" data-ck="btn_pin" value="${c.btn_pin ?? -1}" /></div>
+              <div class="node-ch-btns">
+                <button class="btn success btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="1" title="Turn ON">ON</button>
+                <button class="btn ghost btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="0" title="Turn OFF">OFF</button>
+                <button class="btn ghost btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="2" title="Toggle">T</button>
+                ${nd.channels.length > 1 ? `<button class="btn danger btn-xs" data-cdel="${i}" data-cidx="${ci}" title="Remove channel">&#x2715;</button>` : ""}
+              </div>
+            </div>`
+          )
+          .join("");
         return `<div class="node-card ${online ? "is-online" : ""}">
           <div class="node-head">
             <div class="node-title-row">
@@ -736,42 +874,89 @@ function renderNodesView() {
             <span class="node-status-pill mono ${online ? "online" : ""}">${esc(stText)}</span>
           </div>
           <div class="fields-grid">
-            <div><label>Node Name</label><input data-nidx="${i}" data-nk="name" value="${esc(nd.name || "")}" placeholder="e.g. Kitchen" /></div>
+            <div><label>Room / Node Name</label><input data-nidx="${i}" data-nk="name" value="${esc(nd.name || "")}" placeholder="e.g. Kitchen" /></div>
             <div><label>MAC (${esc(autoMac)})</label><input data-nidx="${i}" data-nk="mac" value="${esc(nd.mac || "")}" placeholder="AA:BB:CC:DD:EE:FF" /></div>
-            <div><label>Default GPIO / Relay Pin</label><input type="number" min="0" max="48" data-nidx="${i}" data-nk="default_pin" value="${nd.default_pin ?? 2}" /></div>
             <div><label>Relay Polarity</label><select data-nidx="${i}" data-nk="active_low"><option value="false" ${!nd.active_low ? "selected" : ""}>Active HIGH</option><option value="true" ${nd.active_low ? "selected" : ""}>Active LOW</option></select></div>
+            <div><label>Channels (1–${MAX_NODE_CH})</label><select data-nch="${i}">${Array.from({ length: MAX_NODE_CH }, (_, k) => `<option value="${k + 1}" ${nd.channels.length === k + 1 ? "selected" : ""}>${k + 1} Relay${k === 0 ? "" : "s"}</option>`).join("")}</select></div>
           </div>
+          <div class="node-ch-head">
+            <span class="field-group-title mono" style="margin:0">RELAYS &amp; PUSH BUTTONS (${nd.channels.length}/${MAX_NODE_CH})</span>
+            ${nd.channels.length < MAX_NODE_CH ? `<button class="btn ghost btn-xs" data-cadd="${i}">+ Add Relay</button>` : ""}
+          </div>
+          <div class="node-ch-list">${chHtml}</div>
+          ${cf.errors.length ? `<div class="node-err mono">${cf.errors.map(esc).join("<br>")}</div>` : ""}
+          ${cf.warnings.length ? `<div class="node-warn mono">${cf.warnings.map(esc).join(" · ")}</div>` : ""}
           <div class="node-actions">
-            <button class="btn success btn-xs" data-ntest="${i}" data-nop="1">ON</button>
-            <button class="btn ghost btn-xs" data-ntest="${i}" data-nop="0">OFF</button>
-            <button class="btn ghost btn-xs" data-ntest="${i}" data-nop="2">Toggle</button>
             <button class="btn primary btn-xs" data-ncopy="${i}">Copy .ino</button>
             <button class="btn ghost btn-xs" data-ndl="${i}">Download .ino</button>
-            <button class="btn danger btn-xs" data-ndel="${i}" style="margin-left:auto">Delete</button>
+            <button class="btn danger btn-xs" data-ndel="${i}" style="margin-left:auto">Delete Node</button>
           </div>
         </div>`;
       })
       .join("");
+
+    if ($("btnNodeSave")) $("btnNodeSave").disabled = !usbConnected || anyConflict;
 
     grid.querySelectorAll("[data-nk]").forEach((el) => {
       const sync = () => {
         const idx = +el.dataset.nidx;
         const k = el.dataset.nk;
         if (k === "active_low") usbCfg.nodes[idx].active_low = el.value === "true";
-        else if (k === "default_pin") usbCfg.nodes[idx].default_pin = +el.value;
         else usbCfg.nodes[idx][k] = el.value;
         if (k === "name") renderUsbCommands();
       };
       el.addEventListener("input", sync);
       el.addEventListener("change", sync);
     });
+    grid.querySelectorAll("[data-ck]").forEach((el) => {
+      const sync = () => {
+        const ni = +el.dataset.nidx;
+        const ci = +el.dataset.cidx;
+        const k = el.dataset.ck;
+        if (k === "label") {
+          usbCfg.nodes[ni].channels[ci].label = el.value;
+        } else {
+          usbCfg.nodes[ni].channels[ci][k] = el.value === "" ? -1 : Number(el.value);
+          if (ci === 0 && k === "pin") usbCfg.nodes[ni].default_pin = usbCfg.nodes[ni].channels[0].pin;
+          renderNodesView();
+        }
+        renderUsbCommands();
+      };
+      el.addEventListener("change", sync);
+      if (el.dataset.ck === "label") el.addEventListener("input", sync);
+    });
+    grid.querySelectorAll("[data-nch]").forEach((el) =>
+      el.addEventListener("change", () => {
+        resizeNodeChannels(usbCfg.nodes[+el.dataset.nch], +el.value);
+        renderNodesView();
+        renderUsbCommands();
+      })
+    );
+    grid.querySelectorAll("[data-cadd]").forEach((el) =>
+      el.addEventListener("click", () => {
+        const nd = usbCfg.nodes[+el.dataset.cadd];
+        if (nd.channels.length >= MAX_NODE_CH) return;
+        resizeNodeChannels(nd, nd.channels.length + 1);
+        renderNodesView();
+        renderUsbCommands();
+      })
+    );
+    grid.querySelectorAll("[data-cdel]").forEach((el) =>
+      el.addEventListener("click", () => {
+        const nd = usbCfg.nodes[+el.dataset.cdel];
+        nd.channels.splice(+el.dataset.cidx, 1);
+        nd.default_pin = nd.channels[0]?.pin ?? 4;
+        renderNodesView();
+        renderUsbCommands();
+      })
+    );
     grid.querySelectorAll("[data-ntest]").forEach((el) =>
       el.addEventListener("click", () => {
         const nd = usbCfg.nodes[+el.dataset.ntest];
         serialClient
           ?.send({
             cmd: "test_action",
-            action: { type: "espnow", node_id: nd.id, mac: nd.mac || "", pin: nd.default_pin ?? 2, op: +el.dataset.nop },
+            action: { type: "espnow", node_id: nd.id, mac: nd.mac || "", pin: +el.dataset.ctpin, op: +el.dataset.nop },
           })
           .catch((e) => toast(e.message, false));
       })
@@ -781,7 +966,7 @@ function renderNodesView() {
         const nd = usbCfg.nodes[+el.dataset.ncopy];
         try {
           await navigator.clipboard.writeText(generateNodeIno(nd));
-          toast(`Copied .ino sketch for ${nd.name || "Node " + nd.id}!`);
+          toast(`Copied ${nd.channels.length}-CH .ino for ${nd.name || "Node " + nd.id}!`);
         } catch (e) {
           toast("Clipboard blocked — use Download .ino", false);
         }
@@ -1022,7 +1207,17 @@ $("btnNodeAdd")?.addEventListener("click", () => {
   usbCfg.nodes = usbCfg.nodes || [];
   if (usbCfg.nodes.length >= MAX_NODES) return toast(`Maximum ${MAX_NODES} nodes allowed.`, false);
   const nextId = usbCfg.nodes.reduce((m, n) => Math.max(m, n.id || 0), 0) + 1;
-  usbCfg.nodes.push({ id: nextId, name: `Room ${nextId}`, mac: "", default_pin: 2, active_low: false });
+  usbCfg.nodes.push({
+    id: nextId,
+    name: `Room ${nextId}`,
+    mac: "",
+    default_pin: 4,
+    active_low: false,
+    channels: [
+      { pin: 4, btn_pin: 13, label: "Light" },
+      { pin: 5, btn_pin: 14, label: "Fan" },
+    ],
+  });
   renderNodesView();
   renderUsbCommands();
 });
