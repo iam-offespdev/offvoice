@@ -111,6 +111,7 @@ data class ActionConfig(
 data class NodeChannelConfig(
     val pin: Int = 4,
     @SerialName("btn_pin") val btnPin: Int = -1,
+    @SerialName("timer_s") val timerS: Int = 0,
     val label: String = "Light"
 )
 
@@ -119,12 +120,31 @@ data class NodeConfig(
     val id: Int = 1,
     val name: String = "Room 1",
     val mac: String = "",
+    val board: String = "esp32s3",
     @SerialName("default_pin") val defaultPin: Int = 4,
     @SerialName("active_low") val activeLow: Boolean = false,
+    @SerialName("boot_mode") val bootMode: Int = 0,
+    @SerialName("master_btn_pin") val masterBtnPin: Int = -1,
     val channels: List<NodeChannelConfig> = listOf(
         NodeChannelConfig(pin = 4, btnPin = 13, label = "Light"),
         NodeChannelConfig(pin = 5, btnPin = 14, label = "Fan")
     )
+)
+
+@Serializable
+data class SceneConfig(
+    val id: Int = 1,
+    val name: String = "Good Night",
+    val steps: List<SceneStepConfig> = emptyList()
+)
+
+@Serializable
+data class SceneStepConfig(
+    @SerialName("node_id") val nodeId: Int = 1,
+    val pin: Int = 4,
+    val op: Int = 0,
+    @SerialName("val") val value: Int = 0,
+    val dur: Int = 200
 )
 
 @Serializable
@@ -137,7 +157,11 @@ data class NodeLiveStatus(
     @SerialName("active_low") val activeLow: Boolean = false,
     val online: Boolean = false,
     val rssi: Int = 0,
-    @SerialName("last_seen_s") val lastSeenS: Int = -1
+    @SerialName("last_seen_s") val lastSeenS: Int = -1,
+    @SerialName("state_mask") val stateMask: Int = 0,
+    val board: String = "esp32s3",
+    @SerialName("boot_mode") val bootMode: Int = 0,
+    @SerialName("master_btn_pin") val masterBtnPin: Int = -1
 )
 
 @Serializable
@@ -275,7 +299,9 @@ data class SrConfig(
     val continuous: Boolean = true,
     @SerialName("wake_mode") val wakeMode: Int = 0,
     @SerialName("status_led_pin") val statusLedPin: Int = 48,
-    @SerialName("status_led_type") val statusLedType: String = "ws2812" // ws2812, gpio, none
+    @SerialName("status_led_type") val statusLedType: String = "ws2812", // ws2812, gpio, none
+    @SerialName("buzzer_pin") val buzzerPin: Int = -1,
+    @SerialName("chime_enabled") val chimeEnabled: Boolean = false
 )
 
 @Serializable
@@ -286,6 +312,7 @@ data class FullDeviceConfig(
     val sr: SrConfig = SrConfig(),
     val led: LedConfig = LedConfig(),
     val nodes: List<NodeConfig> = emptyList(),
+    val scenes: List<SceneConfig> = emptyList(),
     val commands: List<CommandItem> = emptyList()
 )
 

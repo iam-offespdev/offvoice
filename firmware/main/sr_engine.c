@@ -253,6 +253,7 @@ static void detect_task(void *arg)
             s_listening = true;
             listen_start_ms = esp_timer_get_time() / 1000LL;
             action_engine_status_feedback(1);
+            action_engine_chime(1);
             push_event("wake", s_wn_name, 0, 1.0f);
         }
 
@@ -292,6 +293,7 @@ static void detect_task(void *arg)
 
                         if (has_match) {
                             action_engine_status_feedback(2);
+                            action_engine_chime(2);
                             action_engine_execute(&matched.action);
                         }
                         push_event("command", disp_text, cmd_id, prob);
@@ -305,6 +307,7 @@ static void detect_task(void *arg)
                             action_engine_status_feedback(0);
                         }
                     } else {
+                        action_engine_chime(3);
                         push_event("low_conf", disp_text, cmd_id, prob);
                         s_multinet->clean(s_mn_data);
                     }

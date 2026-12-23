@@ -39,6 +39,7 @@ private val ACTION_TYPES = listOf(
     "rgb" to "RGB — WS2812 LED strip color",
     "wled" to "WLED — Strip effect & music sync",
     "espnow" to "ESP-NOW — Remote ESP node wireless",
+    "scene" to "SCENE — Multi-action macro",
     "log_only" to "LOG ONLY — Event feed only",
 )
 
@@ -84,7 +85,7 @@ fun CommandEditorBottomSheet(
     // Client-side validation (avoid showing red error before the user starts typing)
     val isPinReserved = pin in 26..37
     val isPinInvalid = when (actionType) {
-        "log_only" -> false
+        "log_only", "scene" -> false
         "espnow" -> pin !in 0..48
         "wled" -> pin != -1 && (pin !in 0..48 || isPinReserved)
         else -> pin !in 0..48 || isPinReserved
@@ -213,7 +214,7 @@ fun CommandEditorBottomSheet(
             Spacer(modifier = Modifier.height(16.dp))
 
             // Dynamic Action Parameters
-            if (actionType != "log_only") {
+            if (actionType != "log_only" && actionType != "scene") {
                 val pinLabel = if (actionType == "wled") {
                     "GPIO PIN (-1 = STRIP DEFAULT, BLOCK 26..37)"
                 } else {
@@ -256,6 +257,19 @@ fun CommandEditorBottomSheet(
             }
 
             when (actionType) {
+                "scene" -> {
+                    Text(text = "SCENE ID (1–12, CONFIGURE IN NODES TAB)", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        for (sid in 1..6) {
+                            FilterChip(
+                                selected = value == sid,
+                                onClick = { value = sid },
+                                label = { Text("S$sid", fontFamily = FontFamily.Monospace, fontSize = 11.sp) }
+                            )
+                        }
+                    }
+                }
                 "gpio_pulse" -> {
                     Text(text = "PULSE DURATION: ${durationMs}ms", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
                     Slider(

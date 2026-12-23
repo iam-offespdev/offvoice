@@ -1,5 +1,6 @@
 #include "espnow_bridge.h"
 
+#include <stdint.h>
 #include <ctype.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -27,6 +28,7 @@ typedef struct {
     char mac[18];
     char name[24];
     int rssi;
+    uint32_t state_mask;
     int64_t last_seen_ms;
 } live_node_entry_t;
 
@@ -115,7 +117,7 @@ static esp_err_t ensure_peer(const uint8_t mac[6])
     return err;
 }
 
-static void record_heartbeat(const uint8_t *src_mac, int rssi, int node_id, const char *name)
+static void record_heartbeat(const uint8_t *src_mac, int rssi, int node_id, const char *name, bool has_state, uint32_t state_mask)
 {
     if (!src_mac || !s_lock) return;
     char mac_str[18];
@@ -147,6 +149,7 @@ static void record_heartbeat(const uint8_t *src_mac, int rssi, int node_id, cons
         s_live[idx].name[sizeof(s_live[idx].name) - 1] = '\0';
     }
     s_live[idx].rssi = rssi;
+    if (has_state) s_live[idx].state_mask = state_mask;
     s_live[idx].last_seen_ms = now_ms;
     xSemaphoreGive(s_lock);
 }
@@ -160,6 +163,8 @@ static void on_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int
 
     int rssi = info->rx_ctrl ? info->rx_ctrl->rssi : 0;
     int node_id = 0;
+    bool has_state = false;
+    uint32_t state_mask = 0;
     char node_name[24] = {0};
 
     cJSON *root = cJSON_Parse(buf);
@@ -170,10 +175,15 @@ static void on_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int
         if (cJSON_IsString(nm_item) && nm_item->valuestring[0]) {
             strncpy(node_name, nm_item->valuestring, sizeof(node_name) - 1);
         }
+        cJSON *st_item = cJSON_GetObjectItem(root, "st");
+        if (cJSON_IsNumber(st_item) && st_item->valueint >= 0) {
+            has_state = true;
+            state_mask = (uint32_t)st_item->valueint;
+        }
         cJSON_Delete(root);
     }
 
-    record_heartbeat(info->src_addr, rssi, node_id, node_name);
+    record_heartbeat(info->src_addr, rssi, node_id, node_name, has_state, state_mask);
 }
 
 static void on_send_cb(const uint8_t *mac_addr, esp_now_send_status_t status)
@@ -360,6 +370,10 @@ char *espnow_bridge_get_nodes_status_json_alloc(void)
         cJSON_AddBoolToObject(o, "online", online);
         cJSON_AddNumberToObject(o, "rssi", rssi);
         cJSON_AddNumberToObject(o, "last_seen_s", last_seen_s);
+        cJSON_AddNumberToObject(o, "state_mask", live_idx >= 0 ? (double)s_live[live_idx].state_mask : 0);
+        cJSON_AddStringToObject(o, "board", nd->board[0] ? nd->board : "esp32s3");
+        cJSON_AddNumberToObject(o, "boot_mode", nd->boot_mode);
+        cJSON_AddNumberToObject(o, "master_btn_pin", nd->master_btn_pin);
         cJSON *chs = cJSON_AddArrayToObject(o, "channels");
         int cc = nd->channel_count > 0 ? nd->channel_count : 1;
         if (cc > VS_MAX_NODE_CHANNELS) cc = VS_MAX_NODE_CHANNELS;
@@ -367,6 +381,7 @@ char *espnow_bridge_get_nodes_status_json_alloc(void)
             cJSON *co = cJSON_CreateObject();
             cJSON_AddNumberToObject(co, "pin", nd->channel_count > 0 ? nd->channels[k].pin : nd->default_pin);
             cJSON_AddNumberToObject(co, "btn_pin", nd->channel_count > 0 ? nd->channels[k].btn_pin : -1);
+            cJSON_AddNumberToObject(co, "timer_s", nd->channel_count > 0 ? nd->channels[k].timer_s : 0);
             cJSON_AddStringToObject(co, "label", (nd->channel_count > 0 && nd->channels[k].label[0]) ? nd->channels[k].label : "Relay 1");
             cJSON_AddItemToArray(chs, co);
         }

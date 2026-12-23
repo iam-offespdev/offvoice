@@ -101,6 +101,8 @@ fun AudioSettingsScreen(
 
     var statusLedPinText by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.statusLedPin.toString()) }
     var statusLedType by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.statusLedType) }
+    var buzzerPinText by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.buzzerPin.toString()) }
+    var chimeEnabled by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.chimeEnabled) }
 
     var expandedLedDropdown by remember { mutableStateOf(false) }
 
@@ -108,6 +110,7 @@ fun AudioSettingsScreen(
     val ws = wsText.toIntOrNull() ?: -1
     val din = dinText.toIntOrNull() ?: -1
     val statusLedPin = statusLedPinText.toIntOrNull() ?: -2
+    val buzzerPin = buzzerPinText.toIntOrNull() ?: -2
 
     val updateCurrent = {
         val latest = viewModel.editedConfig.value ?: currentConfig
@@ -118,7 +121,9 @@ fun AudioSettingsScreen(
             continuous = continuous,
             wakeMode = wakeMode,
             statusLedPin = if (statusLedPin == -2) -1 else statusLedPin,
-            statusLedType = statusLedType
+            statusLedType = statusLedType,
+            buzzerPin = if (buzzerPin == -2) -1 else buzzerPin,
+            chimeEnabled = chimeEnabled
         )
         viewModel.updateConfig(
             latest.copy(
@@ -421,7 +426,7 @@ fun AudioSettingsScreen(
         ) {
             Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text(
-                    text = "3. STATUS LED INDICATOR",
+                    text = "3. STATUS LED & AUDIO CHIMES",
                     fontSize = 13.sp,
                     fontFamily = FontFamily.Monospace,
                     fontWeight = FontWeight.Bold,
@@ -486,6 +491,37 @@ fun AudioSettingsScreen(
                                 )
                             }
                         }
+                    }
+                }
+
+                HorizontalDivider(color = crt.border)
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    OutlinedTextField(
+                        value = buzzerPinText,
+                        onValueChange = {
+                            if (it.isEmpty() || it == "-" || it.matches(Regex("^-?\\d{1,2}$"))) {
+                                buzzerPinText = it
+                                updateCurrent()
+                            }
+                        },
+                        label = { Text("Buzzer GPIO (-1 off)") },
+                        singleLine = true,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(modifier = Modifier.width(12.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        Text("Chimes (Wake/OK/Err)", fontSize = 11.sp, color = crt.textSoft)
+                        Switch(
+                            checked = chimeEnabled,
+                            onCheckedChange = {
+                                chimeEnabled = it
+                                updateCurrent()
+                            }
+                        )
                     }
                 }
             }

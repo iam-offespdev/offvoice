@@ -1296,7 +1296,7 @@ tbody tr:hover { background: var(--accent-soft); }
 }
 .node-ch-row {
   display: grid;
-  grid-template-columns: minmax(90px, 1.2fr) 68px 72px auto;
+  grid-template-columns: minmax(90px, 1.2fr) 62px 66px 72px auto;
   gap: 6px;
   align-items: end;
   padding: 8px;

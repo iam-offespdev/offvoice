@@ -276,8 +276,11 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
                 <div class="card-label mono">CUSTOM VOICE COMMANDS</div>
                 <div class="card-subtext">English phrases compiled on-device via flite_g2p &amp; MultiNet7 (max 80)</div>
               </div>
-              <div class="inline-actions">
+              <div class="inline-actions" style="flex-wrap:wrap">
                 <button id="btnUsbAddCmd" class="btn primary btn-sm" disabled>+ Add Command</button>
+                <button id="btnUsbExport" class="btn ghost btn-sm" disabled>Export JSON</button>
+                <button id="btnUsbImport" class="btn ghost btn-sm" disabled>Import JSON</button>
+                <input id="usbImportFile" type="file" accept=".json,application/json" style="display:none" />
                 <button id="btnUsbReload" class="btn ghost btn-sm" disabled>Reload</button>
                 <button id="btnUsbReset" class="btn danger btn-sm" disabled>Factory Reset</button>
               </div>
@@ -331,6 +334,11 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
                     <option value="0">Sensitive (DET_MODE_90)</option>
                     <option value="1">Strict (DET_MODE_95)</option>
                   </select>
+                </div>
+                <div><label>Chime Buzzer GPIO (-1 off)</label><input id="u_bzpin" type="number" min="-1" max="48" value="-1" /></div>
+                <div>
+                  <label>Audio Chime Feedback</label>
+                  <select id="u_chime"><option value="false">Disabled</option><option value="true">Enabled (Wake/OK/Err)</option></select>
                 </div>
               </div>
 
@@ -445,8 +453,8 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
               <h2 style="margin-top:2px">OffVoice for Android</h2>
               <p class="card-subtext" style="margin-top:4px">Control voice commands, tune mic gain, run diagnostics, and view live logs over Wi-Fi or USB OTG directly from your phone.</p>
               <div class="apk-meta mono">
-                <span class="pin-chip mono">v1.0 Debug APK</span>
-                <span class="pin-chip mono">20 MB</span>
+                <span class="pin-chip mono">v1.1 Release APK</span>
+                <span class="pin-chip mono">2.5 MB</span>
                 <span class="pin-chip mono">Android 8.0+</span>
                 <span class="pin-chip mono">1–8 CH ESP-NOW</span>
               </div>
@@ -494,6 +502,19 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
               <span class="badge-subtle mono">HEARTBEAT</span>
             </div>
             <div id="discoveredList" class="disc-list"></div>
+          </div>
+
+          <div class="surface-card" style="margin-top:16px">
+            <div class="row-between" style="flex-wrap:wrap;gap:12px;margin-bottom:10px">
+              <div>
+                <div class="card-label mono">SCENES &amp; MACROS (MULTI-ACTION)</div>
+                <div class="card-subtext">Run multiple relays / WLED / beep with a single voice command (select <b>Scene / Macro</b> in Command Studio)</div>
+              </div>
+              <button id="btnSceneAdd" class="btn primary btn-sm" disabled>+ Create Scene</button>
+            </div>
+            <div id="scenesGrid" class="nodes-grid">
+              <div class="empty-state"><p>No scenes yet. Click <b>+ Create Scene</b> to build macros like "Good Night" or "Movie Mode".</p></div>
+            </div>
           </div>
         </main>
 

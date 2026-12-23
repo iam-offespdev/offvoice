@@ -31,8 +31,13 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.offvoice.data.model.ActionConfig
+import com.example.offvoice.data.model.FullDeviceConfig
 import com.example.offvoice.data.model.NodeChannelConfig
 import com.example.offvoice.data.model.NodeConfig
+import com.example.offvoice.data.model.SceneConfig
+import com.example.offvoice.data.model.SceneStepConfig
+import kotlinx.serialization.encodeToString
+import kotlinx.serialization.json.Json
 import com.example.offvoice.ui.MainViewModel
 import com.example.offvoice.ui.components.PhosphorButton
 import com.example.offvoice.ui.components.PhosphorChip
@@ -54,14 +59,21 @@ private fun resizeChannels(chState: MutableList<NodeChannelConfig>, targetCount:
     }
 }
 
-private fun findNodeConflicts(channels: List<NodeChannelConfig>): List<String> {
+private fun findNodeConflicts(
+    channels: List<NodeChannelConfig>,
+    board: String = "esp32s3",
+    masterBtnPin: Int = -1
+): List<String> {
     val errors = mutableListOf<String>()
     val used = mutableMapOf<Int, String>()
+    val maxPin = when (board) { "esp32c3" -> 21; "esp32" -> 39; else -> 48 }
+    fun isRes(p: Int) = when (board) { "esp32" -> p in 6..11; "esp32c3" -> p in 12..17; else -> p in 26..37 }
     channels.forEachIndexed { idx, ch ->
         val num = idx + 1
         when {
-            ch.pin !in 0..48 -> errors.add("CH$num invalid relay GPIO ${ch.pin}")
-            ch.pin in 26..37 -> errors.add("CH$num GPIO ${ch.pin} reserved (26-37)")
+            ch.pin !in 0..maxPin -> errors.add("CH$num invalid relay GPIO ${ch.pin} for $board")
+            isRes(ch.pin) -> errors.add("CH$num GPIO ${ch.pin} reserved on $board")
+            board == "esp32" && ch.pin in 34..39 -> errors.add("CH$num GPIO ${ch.pin} input-only on ESP32")
             else -> {
                 val prev = used.put(ch.pin, "CH$num Relay")
                 if (prev != null) errors.add("Conflict: GPIO ${ch.pin} ($prev & CH$num Relay)")
@@ -69,13 +81,21 @@ private fun findNodeConflicts(channels: List<NodeChannelConfig>): List<String> {
         }
         if (ch.btnPin != -1) {
             when {
-                ch.btnPin !in 0..48 -> errors.add("CH$num invalid button GPIO ${ch.btnPin}")
-                ch.btnPin in 26..37 -> errors.add("CH$num button GPIO ${ch.btnPin} reserved (26-37)")
+                ch.btnPin !in 0..maxPin -> errors.add("CH$num invalid button GPIO ${ch.btnPin}")
+                isRes(ch.btnPin) -> errors.add("CH$num button GPIO ${ch.btnPin} reserved on $board")
                 else -> {
                     val prev = used.put(ch.btnPin, "CH$num Button")
                     if (prev != null) errors.add("Conflict: GPIO ${ch.btnPin} ($prev & CH$num Button)")
                 }
             }
+        }
+    }
+    if (masterBtnPin != -1) {
+        if (masterBtnPin !in 0..maxPin || isRes(masterBtnPin)) {
+            errors.add("Master Btn GPIO $masterBtnPin invalid/reserved on $board")
+        } else {
+            val prev = used.put(masterBtnPin, "Master Btn")
+            if (prev != null) errors.add("Conflict: GPIO $masterBtnPin ($prev & Master Btn)")
         }
     }
     return errors
@@ -89,52 +109,61 @@ private fun generateNodeIno(node: NodeConfig, hubMac: String, channel: Int): Str
     } else {
         "0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF"
     }
-    val chs = node.channels.ifEmpty { listOf(NodeChannelConfig(pin = node.defaultPin, btnPin = -1, label = "Light")) }
+    val chs = node.channels.ifEmpty { listOf(NodeChannelConfig(pin = node.defaultPin, btnPin = -1, timerS = 0, label = "Light")) }
     val safeName = node.name.replace("\"", "")
     val rows = chs.joinToString(",\n") { c ->
-        "  { ${c.pin}, ${c.btnPin}, \"${c.label.replace("\"", "")}\", false, 0, HIGH, HIGH, 0 }"
+        "  { ${c.pin}, ${c.btnPin}, ${c.timerS}UL, \"${c.label.replace("\"", "")}\", false, 0, 0, HIGH, HIGH, 0 }"
     }
     return """
 /*
- * OffVoice Multi-Channel ESP-NOW Node — $safeName (ID: ${node.id})
+ * OffVoice Multi-Channel ESP-NOW Node — $safeName (ID: ${node.id}, Board: ${node.board})
  * Hub MAC: $cleanMac | Channel: $channel | Channels: ${chs.size}
- * Supports physical push buttons (INPUT_PULLUP to GND) + live heartbeat
- * Requires: ArduinoJson library (ESP32 / C3 / S3)
+ * Features: 2-Way ON/OFF Heartbeat, Power-Cut Recovery (mode=${node.bootMode}),
+ *           Offline Auto-Off Timers, Push Buttons & Optional Master Button
+ * Requires: ArduinoJson library
  */
 #include <Arduino.h>
 #include <WiFi.h>
 #include <esp_now.h>
 #include <esp_wifi.h>
 #include <ArduinoJson.h>
+#include <Preferences.h>
 
 #define NODE_ID          ${node.id}
 #define NODE_NAME        "$safeName"
 #define DEFAULT_CHANNEL  $channel
 #define RELAY_ACTIVE_LOW ${if (node.activeLow) 1 else 0}
+#define BOOT_MODE        ${node.bootMode}
+#define MASTER_BTN_PIN   ${node.masterBtnPin}
 #define HEARTBEAT_MS     10000
 #define DEBOUNCE_MS      50
 
 const uint8_t HUB_MAC[6] = { $macBytes };
-struct ChSlot { int pin; int btnPin; const char* label; bool state; unsigned long pulseOffAt; int lastBtnRead; int stableBtn; unsigned long lastDebounceMs; };
+Preferences g_prefs;
+struct ChSlot { int pin; int btnPin; unsigned long timerS; const char* label; bool state; unsigned long pulseOffAt; unsigned long autoOffAt; int lastBtnRead; int stableBtn; unsigned long lastDebounceMs; };
 static ChSlot g_ch[] = {
 $rows
 };
 static const int CH_COUNT = sizeof(g_ch) / sizeof(g_ch[0]);
-static unsigned long g_lastHb = 0;
+static unsigned long g_lastHb = 0, g_mDeb = 0, g_mDownAt = 0, g_mLastClick = 0;
+static int g_mLast = HIGH, g_mStable = HIGH;
+static bool g_mLongFired = false;
 
-static void writeRelay(ChSlot& s, bool on) {
+static uint32_t getStateMask() { uint32_t m = 0; for (int i = 0; i < CH_COUNT && i < 32; i++) if (g_ch[i].state) m |= (1UL << i); return m; }
+static void saveStateMask() { if (BOOT_MODE == 2) g_prefs.putUInt("mask", getStateMask()); }
+static void writeRelay(ChSlot& s, bool on, bool persist = true) {
   s.state = on;
   digitalWrite(s.pin, on ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
+  s.autoOffAt = (on && s.timerS > 0) ? millis() + s.timerS * 1000UL : 0;
+  if (persist) saveStateMask();
 }
-static ChSlot* findByPin(int pin) {
-  for (int i = 0; i < CH_COUNT; i++) if (g_ch[i].pin == pin) return &g_ch[i];
-  return nullptr;
-}
+static ChSlot* findByPin(int pin) { for (int i = 0; i < CH_COUNT; i++) if (g_ch[i].pin == pin) return &g_ch[i]; return nullptr; }
 static void sendHeartbeat() {
-  char msg[96];
-  int n = snprintf(msg, sizeof(msg), "{\"v\":1,\"hb\":1,\"id\":%d,\"name\":\"%s\"}", NODE_ID, NODE_NAME);
+  char msg[128];
+  int n = snprintf(msg, sizeof(msg), "{\"v\":1,\"hb\":1,\"id\":%d,\"name\":\"%s\",\"st\":%lu}", NODE_ID, NODE_NAME, (unsigned long)getStateMask());
   esp_now_send(HUB_MAC, (const uint8_t*)msg, n);
 }
+static void allOff() { for (int i = 0; i < CH_COUNT; i++) { g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], false, false); } saveStateMask(); sendHeartbeat(); }
 static void handleMsg(const char* json) {
   StaticJsonDocument<256> doc;
   if (deserializeJson(doc, json)) return;
@@ -149,7 +178,7 @@ static void handleMsg(const char* json) {
   if (!strcmp(op, "on")) { s->pulseOffAt = 0; writeRelay(*s, true); }
   else if (!strcmp(op, "off")) { s->pulseOffAt = 0; writeRelay(*s, false); }
   else if (!strcmp(op, "toggle")) { s->pulseOffAt = 0; writeRelay(*s, !s->state); }
-  else if (!strcmp(op, "pulse")) { writeRelay(*s, true); s->pulseOffAt = millis() + constrain(dur, 20, 10000); }
+  else if (!strcmp(op, "pulse")) { writeRelay(*s, true, false); s->pulseOffAt = millis() + constrain(dur, 20, 10000); }
   else if (!strcmp(op, "pwm")) { s->pulseOffAt = 0; analogWrite(s->pin, map(constrain(val, 0, 100), 0, 100, 0, 255)); }
   else if (!strcmp(op, "servo")) {
     int pu = map(constrain(val, 0, 180), 0, 180, 500, 2400);
@@ -168,11 +197,17 @@ void onRecv(const uint8_t*, const uint8_t* d, int len) {
 }
 void setup() {
   Serial.begin(115200);
+  g_prefs.begin("offvoice", false);
+  uint32_t savedMask = (BOOT_MODE == 2) ? g_prefs.getUInt("mask", 0) : 0;
   for (int i = 0; i < CH_COUNT; i++) {
-    digitalWrite(g_ch[i].pin, RELAY_ACTIVE_LOW ? HIGH : LOW);
+    bool bootOn = (BOOT_MODE == 1) || (BOOT_MODE == 2 && (savedMask & (1UL << i)));
+    digitalWrite(g_ch[i].pin, bootOn ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
     pinMode(g_ch[i].pin, OUTPUT);
+    g_ch[i].state = bootOn;
+    if (bootOn && g_ch[i].timerS > 0) g_ch[i].autoOffAt = millis() + g_ch[i].timerS * 1000UL;
     if (g_ch[i].btnPin >= 0) pinMode(g_ch[i].btnPin, INPUT_PULLUP);
   }
+  if (MASTER_BTN_PIN >= 0) pinMode(MASTER_BTN_PIN, INPUT_PULLUP);
   WiFi.mode(WIFI_STA); WiFi.disconnect();
   esp_wifi_set_channel(DEFAULT_CHANNEL, WIFI_SECOND_CHAN_NONE);
   esp_now_init(); esp_now_register_recv_cb(onRecv);
@@ -185,6 +220,19 @@ void setup() {
 void loop() {
   unsigned long now = millis();
   if (now - g_lastHb >= HEARTBEAT_MS) { g_lastHb = now; sendHeartbeat(); }
+  if (MASTER_BTN_PIN >= 0) {
+    int mr = digitalRead(MASTER_BTN_PIN);
+    if (mr != g_mLast) { g_mDeb = now; g_mLast = mr; }
+    if ((now - g_mDeb) > DEBOUNCE_MS && mr != g_mStable) {
+      g_mStable = mr;
+      if (mr == LOW) { g_mDownAt = now; g_mLongFired = false; }
+      else if (!g_mLongFired) {
+        if (g_mLastClick && (now - g_mLastClick) < 450) { g_mLastClick = 0; g_ch[0].pulseOffAt = 0; writeRelay(g_ch[0], !g_ch[0].state); sendHeartbeat(); }
+        else g_mLastClick = now;
+      }
+    }
+    if (g_mStable == LOW && !g_mLongFired && (now - g_mDownAt) >= 3000) { g_mLongFired = true; allOff(); }
+  }
   for (int i = 0; i < CH_COUNT; i++) {
     if (g_ch[i].btnPin >= 0) {
       int r = digitalRead(g_ch[i].btnPin);
@@ -194,9 +242,8 @@ void loop() {
         if (r == LOW) { g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], !g_ch[i].state); sendHeartbeat(); }
       }
     }
-    if (g_ch[i].pulseOffAt && (long)(now - g_ch[i].pulseOffAt) >= 0) {
-      g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], false);
-    }
+    if (g_ch[i].pulseOffAt && (long)(now - g_ch[i].pulseOffAt) >= 0) { g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], false, false); sendHeartbeat(); }
+    if (g_ch[i].autoOffAt && (long)(now - g_ch[i].autoOffAt) >= 0) { g_ch[i].autoOffAt = 0; writeRelay(g_ch[i], false); sendHeartbeat(); }
   }
   delay(8);
 }
@@ -217,6 +264,8 @@ fun EspNowNodesScreen(
 
     var editingNode by remember { mutableStateOf<NodeConfig?>(null) }
     var showNodeDialog by remember { mutableStateOf(false) }
+    var showImportDialog by remember { mutableStateOf(false) }
+    val jsonCodec = remember { Json { ignoreUnknownKeys = true; encodeDefaults = true; prettyPrint = true } }
 
     LaunchedEffect(Unit) {
         viewModel.refreshNodes()
@@ -287,6 +336,26 @@ fun EspNowNodesScreen(
                                 icon = Icons.Default.Save,
                                 onClick = { viewModel.saveConfig() },
                                 enabled = !isSaving && config != null,
+                                modifier = Modifier.weight(1f)
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                            PhosphorButton(
+                                text = "Export JSON",
+                                onClick = {
+                                    val c = config ?: return@PhosphorButton
+                                    val str = jsonCodec.encodeToString(c)
+                                    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("offvoice-backup.json", str))
+                                    viewModel.showMessage("Copied full JSON backup to clipboard!")
+                                },
+                                enabled = config != null,
+                                modifier = Modifier.weight(1f)
+                            )
+                            PhosphorButton(
+                                text = "Import JSON",
+                                onClick = { showImportDialog = true },
+                                enabled = config != null,
                                 modifier = Modifier.weight(1f)
                             )
                         }
@@ -382,13 +451,13 @@ fun EspNowNodesScreen(
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "CH${idx + 1} · ${ch.label}",
+                                            text = "CH${idx + 1} · ${ch.label}${if (online) (if ((live!!.stateMask and (1 shl idx)) != 0) " [ON]" else " [OFF]") else ""}",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = crt.text
+                                            color = if (online && (live!!.stateMask and (1 shl idx)) != 0) crt.accent else crt.text
                                         )
                                         Text(
-                                            text = "Relay G${ch.pin}${if (ch.btnPin >= 0) " · Btn G${ch.btnPin}" else " · No Btn"}",
+                                            text = "Relay G${ch.pin}${if (ch.btnPin >= 0) " · Btn G${ch.btnPin}" else " · No Btn"}${if (ch.timerS > 0) " · ${ch.timerS}s" else ""}",
                                             fontSize = 10.sp,
                                             fontFamily = FontFamily.Monospace,
                                             color = crt.muted
@@ -499,11 +568,47 @@ fun EspNowNodesScreen(
         }
     }
 
+    if (showImportDialog) {
+        var jsonText by remember { mutableStateOf("") }
+        AlertDialog(
+            onDismissRequest = { showImportDialog = false },
+            containerColor = crt.surface,
+            title = { Text("IMPORT BACKUP JSON", fontFamily = FontFamily.Monospace, fontWeight = FontWeight.Bold, color = crt.accent) },
+            text = {
+                OutlinedTextField(
+                    value = jsonText,
+                    onValueChange = { jsonText = it },
+                    label = { Text("Paste OffVoice JSON backup") },
+                    modifier = Modifier.fillMaxWidth().height(180.dp)
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = {
+                    runCatching {
+                        val parsed = jsonCodec.decodeFromString<FullDeviceConfig>(jsonText.trim())
+                        viewModel.updateConfig(parsed)
+                        viewModel.showMessage("Backup imported! Tap Save* to write to ESP32.")
+                        showImportDialog = false
+                    }.onFailure {
+                        viewModel.showMessage("Invalid JSON: ${it.message}")
+                    }
+                }) { Text("IMPORT", fontFamily = FontFamily.Monospace, color = crt.accent) }
+            },
+            dismissButton = {
+                TextButton(onClick = { showImportDialog = false }) { Text("CANCEL", fontFamily = FontFamily.Monospace, color = crt.muted) }
+            }
+        )
+    }
+
     if (showNodeDialog) {
         val base = editingNode
         var name by remember(base) { mutableStateOf(base?.name ?: "Room ${nodes.size + 1}") }
         var mac by remember(base) { mutableStateOf(base?.mac ?: "") }
         var activeLow by remember(base) { mutableStateOf(base?.activeLow ?: false) }
+        var board by remember(base) { mutableStateOf(base?.board ?: "esp32s3") }
+        var bootMode by remember(base) { mutableIntStateOf(base?.bootMode ?: 0) }
+        var masterBtnText by remember(base) { mutableStateOf((base?.masterBtnPin ?: -1).toString()) }
+        val masterBtnPin = masterBtnText.toIntOrNull() ?: -1
         val chState = remember(base) {
             mutableStateListOf<NodeChannelConfig>().apply {
                 addAll(
@@ -515,7 +620,7 @@ fun EspNowNodesScreen(
                 )
             }
         }
-        val conflicts = findNodeConflicts(chState.toList())
+        val conflicts = findNodeConflicts(chState.toList(), board, masterBtnPin)
 
         AlertDialog(
             onDismissRequest = { showNodeDialog = false },
@@ -541,6 +646,24 @@ fun EspNowNodesScreen(
                         Text("Active-LOW Relays", color = crt.textSoft, fontSize = 12.sp)
                         Switch(checked = activeLow, onCheckedChange = { activeLow = it })
                     }
+                    Text("BOARD TYPE", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        listOf("esp32s3" to "ESP32-S3", "esp32" to "ESP32", "esp32c3" to "ESP32-C3").forEach { (id, lbl) ->
+                            FilterChip(selected = board == id, onClick = { board = id }, label = { Text(lbl, fontSize = 11.sp, fontFamily = FontFamily.Monospace) })
+                        }
+                    }
+                    Text("POWER-CUT RECOVERY", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
+                        listOf(0 to "All OFF", 1 to "All ON", 2 to "Restore").forEach { (m, lbl) ->
+                            FilterChip(selected = bootMode == m, onClick = { bootMode = m }, label = { Text(lbl, fontSize = 11.sp, fontFamily = FontFamily.Monospace) })
+                        }
+                    }
+                    OutlinedTextField(
+                        value = masterBtnText,
+                        onValueChange = { if (it.isEmpty() || it == "-" || it.matches(Regex("^-?\\d{1,2}$"))) masterBtnText = it },
+                        label = { Text("Master Btn (-1 off, dbl=CH1, 3s=ALL OFF)") },
+                        singleLine = true
+                    )
                     HorizontalDivider(color = crt.border)
                     Text("CHANNELS (SELECT 1–$MAX_NODE_CH)", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
                     Row(
@@ -598,7 +721,18 @@ fun EspNowNodesScreen(
                                 },
                                 label = { Text("Btn") },
                                 singleLine = true,
-                                modifier = Modifier.weight(0.8f)
+                                modifier = Modifier.weight(0.7f)
+                            )
+                            OutlinedTextField(
+                                value = ch.timerS.toString(),
+                                onValueChange = { v ->
+                                    if (v.isEmpty() || v.all(Char::isDigit)) {
+                                        chState[idx] = ch.copy(timerS = (v.toIntOrNull() ?: 0).coerceAtMost(86400))
+                                    }
+                                },
+                                label = { Text("s") },
+                                singleLine = true,
+                                modifier = Modifier.weight(0.65f)
                             )
                             if (chState.size > 1) {
                                 IconButton(onClick = { chState.removeAt(idx) }, modifier = Modifier.size(28.dp)) {
@@ -624,8 +758,11 @@ fun EspNowNodesScreen(
                                 id = base?.id ?: 0,
                                 name = name.trim().ifBlank { "Node ${nodes.size + 1}" },
                                 mac = mac.trim(),
+                                board = board,
                                 defaultPin = finalCh.firstOrNull()?.pin ?: 4,
                                 activeLow = activeLow,
+                                bootMode = bootMode,
+                                masterBtnPin = masterBtnPin,
                                 channels = finalCh
                             )
                         )

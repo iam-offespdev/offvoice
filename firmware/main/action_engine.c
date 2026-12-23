@@ -217,6 +217,55 @@ esp_err_t action_engine_execute(const vs_action_t *a)
     if (strcmp(a->type, "espnow") == 0) {
         return espnow_bridge_send_action(a);
     }
+    if (strcmp(a->type, "scene") == 0) {
+        vs_scene_t sc;
+        if (!config_store_get_scene(a->value, &sc)) {
+            ESP_LOGW(TAG, "Scene #%d not found", a->value);
+            return ESP_ERR_NOT_FOUND;
+        }
+        ESP_LOGI(TAG, "Executing scene #%d '%s' (%d steps)", sc.id, sc.name, sc.step_count);
+        for (int i = 0; i < sc.step_count; i++) {
+            const vs_scene_step_t *st = &sc.steps[i];
+            vs_action_t sub;
+            memset(&sub, 0, sizeof(sub));
+            if (st->node_id >= 0) {
+                strcpy(sub.type, "espnow");
+                sub.node_id = st->node_id;
+                sub.pin = st->pin;
+                sub.op = (st->op >= 0 && st->op <= 5) ? st->op : 0;
+                sub.value = st->val;
+                sub.angle = st->val;
+                sub.duration_ms = st->dur > 0 ? st->dur : 250;
+                espnow_bridge_send_action(&sub);
+                if (i + 1 < sc.step_count) vTaskDelay(pdMS_TO_TICKS(35));
+            } else {
+                // Local hub action
+                if (st->op == 6) { // WLED OFF
+                    strcpy(sub.type, "wled"); sub.pin = -1; sub.value = 0;
+                } else if (st->op == 7) { // WLED ON
+                    strcpy(sub.type, "wled"); sub.pin = -1; sub.value = st->val > 0 ? st->val : 160;
+                } else if (st->op == 8) { // Beep
+                    strcpy(sub.type, "buzzer"); sub.pin = st->pin; sub.freq_hz = st->val > 100 ? st->val : 2000; sub.duration_ms = st->dur > 0 ? st->dur : 150;
+                } else if (st->op == 0) {
+                    strcpy(sub.type, "gpio_low"); sub.pin = st->pin;
+                } else if (st->op == 1) {
+                    strcpy(sub.type, "gpio_high"); sub.pin = st->pin;
+                } else if (st->op == 2) {
+                    strcpy(sub.type, "gpio_toggle"); sub.pin = st->pin;
+                } else if (st->op == 3) {
+                    strcpy(sub.type, "gpio_pulse"); sub.pin = st->pin; sub.duration_ms = st->dur > 0 ? st->dur : 300;
+                } else if (st->op == 4) {
+                    strcpy(sub.type, "pwm"); sub.pin = st->pin; sub.value = st->val;
+                } else if (st->op == 5) {
+                    strcpy(sub.type, "servo"); sub.pin = st->pin; sub.angle = st->val;
+                } else {
+                    continue;
+                }
+                action_engine_execute(&sub);
+            }
+        }
+        return ESP_OK;
+    }
     bool is_wled = (strcmp(a->type, "wled") == 0);
     if (!(is_wled && a->pin < 0) && !config_store_is_safe_gpio(a->pin)) {
         ESP_LOGW(TAG, "Refused unsafe GPIO %d", a->pin);
@@ -397,6 +446,41 @@ esp_err_t action_engine_test_json(const char *action_json, char *err_buf, size_t
         snprintf(err_buf, err_buf_len, "action failed: %s", esp_err_to_name(err));
     }
     return err;
+}
+
+static void chime_task(void *arg)
+{
+    int packed = (int)(intptr_t)arg;
+    int pattern = packed & 0xFF;
+    int pin = (packed >> 8) & 0xFF;
+    vs_action_t b;
+    memset(&b, 0, sizeof(b));
+    strcpy(b.type, "buzzer");
+    b.pin = pin;
+    if (pattern == 1) { // wake: single crisp high chirp
+        b.freq_hz = 1950; b.duration_ms = 65;
+        action_engine_execute(&b);
+    } else if (pattern == 2) { // command OK: rising double beep
+        b.freq_hz = 1900; b.duration_ms = 55;
+        action_engine_execute(&b);
+        vTaskDelay(pdMS_TO_TICKS(80));
+        b.freq_hz = 2500; b.duration_ms = 65;
+        action_engine_execute(&b);
+    } else if (pattern == 3) { // error / low_conf: short low tone
+        b.freq_hz = 620; b.duration_ms = 110;
+        action_engine_execute(&b);
+    }
+    vTaskDelete(NULL);
+}
+
+void action_engine_chime(int pattern)
+{
+    int bpin = -1;
+    bool en = false;
+    config_store_get_buzzer(&bpin, &en);
+    if (!en || bpin < 0 || !config_store_is_safe_gpio(bpin)) return;
+    int packed = ((bpin & 0xFF) << 8) | (pattern & 0xFF);
+    xTaskCreate(chime_task, "vs_chime", 3072, (void *)(intptr_t)packed, 3, NULL);
 }
 
 void action_engine_status_feedback(int mode)

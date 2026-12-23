@@ -119,6 +119,8 @@ static void load_defaults(vs_config_t *c)
     c->wake_mode = 0; // DET_MODE_90 (Sensitive)
     c->status_led_pin = 48;
     safe_copy(c->status_led_type, sizeof(c->status_led_type), "ws2812");
+    c->buzzer_pin = -1;
+    c->chime_enabled = false;
 
     c->led_pin = 48;
     c->led_count = 1;
@@ -176,6 +178,8 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
     cJSON_AddNumberToObject(sr, "wake_mode", c->wake_mode);
     cJSON_AddNumberToObject(sr, "status_led_pin", c->status_led_pin);
     cJSON_AddStringToObject(sr, "status_led_type", c->status_led_type);
+    cJSON_AddNumberToObject(sr, "buzzer_pin", c->buzzer_pin);
+    cJSON_AddBoolToObject(sr, "chime_enabled", c->chime_enabled);
 
     cJSON *led = cJSON_AddObjectToObject(root, "led");
     cJSON_AddNumberToObject(led, "pin", c->led_pin);
@@ -199,6 +203,9 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
         cJSON_AddStringToObject(no, "mac", nd->mac);
         cJSON_AddNumberToObject(no, "default_pin", nd->default_pin);
         cJSON_AddBoolToObject(no, "active_low", nd->active_low);
+        cJSON_AddStringToObject(no, "board", nd->board[0] ? nd->board : "esp32s3");
+        cJSON_AddNumberToObject(no, "boot_mode", nd->boot_mode);
+        cJSON_AddNumberToObject(no, "master_btn_pin", nd->master_btn_pin);
         cJSON *chs = cJSON_AddArrayToObject(no, "channels");
         int cc = nd->channel_count > 0 ? nd->channel_count : 1;
         if (cc > VS_MAX_NODE_CHANNELS) cc = VS_MAX_NODE_CHANNELS;
@@ -207,10 +214,32 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
             cJSON *co = cJSON_CreateObject();
             cJSON_AddNumberToObject(co, "pin", nd->channel_count > 0 ? ch->pin : nd->default_pin);
             cJSON_AddNumberToObject(co, "btn_pin", nd->channel_count > 0 ? ch->btn_pin : -1);
+            cJSON_AddNumberToObject(co, "timer_s", nd->channel_count > 0 ? ch->timer_s : 0);
             cJSON_AddStringToObject(co, "label", (nd->channel_count > 0 && ch->label[0]) ? ch->label : "Relay 1");
             cJSON_AddItemToArray(chs, co);
         }
         cJSON_AddItemToArray(nodes, no);
+    }
+
+    cJSON *scenes = cJSON_AddArrayToObject(root, "scenes");
+    for (int i = 0; i < c->scene_count; i++) {
+        const vs_scene_t *sc = &c->scenes[i];
+        cJSON *so = cJSON_CreateObject();
+        cJSON_AddNumberToObject(so, "id", sc->id);
+        cJSON_AddStringToObject(so, "name", sc->name);
+        cJSON *st_arr = cJSON_AddArrayToObject(so, "steps");
+        int sn = sc->step_count > VS_MAX_SCENE_STEPS ? VS_MAX_SCENE_STEPS : sc->step_count;
+        for (int k = 0; k < sn; k++) {
+            const vs_scene_step_t *st = &sc->steps[k];
+            cJSON *sto = cJSON_CreateObject();
+            cJSON_AddNumberToObject(sto, "node_id", st->node_id);
+            cJSON_AddNumberToObject(sto, "pin", st->pin);
+            cJSON_AddNumberToObject(sto, "op", st->op);
+            cJSON_AddNumberToObject(sto, "val", st->val);
+            cJSON_AddNumberToObject(sto, "dur", st->dur);
+            cJSON_AddItemToArray(st_arr, sto);
+        }
+        cJSON_AddItemToArray(scenes, so);
     }
 
     cJSON *cmds = cJSON_AddArrayToObject(root, "commands");
@@ -243,10 +272,12 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
             cJSON_AddStringToObject(act, "mac", cmd->action.mac);
         } else {
             // Slim NVS format: only persist fields used by this action type (~60% smaller!)
-            if (strcmp(t, "log_only") != 0) {
+            if (strcmp(t, "log_only") != 0 && strcmp(t, "scene") != 0) {
                 cJSON_AddNumberToObject(act, "pin", cmd->action.pin);
             }
-            if (strcmp(t, "pwm") == 0) {
+            if (strcmp(t, "scene") == 0) {
+                cJSON_AddNumberToObject(act, "value", cmd->action.value);
+            } else if (strcmp(t, "pwm") == 0) {
                 cJSON_AddNumberToObject(act, "value", cmd->action.value);
             } else if (strcmp(t, "servo") == 0) {
                 cJSON_AddNumberToObject(act, "angle", cmd->action.angle);
@@ -316,7 +347,8 @@ static bool parse_action_obj(cJSON *act, vs_action_t *out, char *err_buf, size_t
 
     bool is_wled = (strcmp(out->type, "wled") == 0);
     bool is_espnow = (strcmp(out->type, "espnow") == 0);
-    if (strcmp(out->type, "log_only") != 0 && !is_espnow && !(is_wled && out->pin == -1) && !config_store_is_safe_gpio(out->pin)) {
+    bool is_scene = (strcmp(out->type, "scene") == 0);
+    if (strcmp(out->type, "log_only") != 0 && !is_espnow && !is_scene && !(is_wled && out->pin == -1) && !config_store_is_safe_gpio(out->pin)) {
         snprintf(err_buf, err_len, "unsafe or invalid GPIO pin %d (26-37 reserved for flash/PSRAM)", out->pin);
         return false;
     }
@@ -526,6 +558,16 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
         if (cJSON_IsString(item)) {
             safe_copy(out->status_led_type, sizeof(out->status_led_type), item->valuestring);
         }
+        item = cJSON_GetObjectItem(sr, "buzzer_pin");
+        if (cJSON_IsNumber(item)) {
+            if (item->valueint == -1 || config_store_is_safe_gpio(item->valueint)) {
+                out->buzzer_pin = item->valueint;
+            }
+        }
+        item = cJSON_GetObjectItem(sr, "chime_enabled");
+        if (cJSON_IsBool(item)) {
+            out->chime_enabled = cJSON_IsTrue(item);
+        }
     }
 
     cJSON *led = cJSON_GetObjectItem(root, "led");
@@ -609,13 +651,25 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
             if (nd.default_pin < 0 || nd.default_pin > 48) nd.default_pin = 2;
             cJSON *al = cJSON_GetObjectItem(obj, "active_low");
             nd.active_low = cJSON_IsBool(al) && cJSON_IsTrue(al);
+            cJSON *bd = cJSON_GetObjectItem(obj, "board");
+            if (cJSON_IsString(bd) && (strcmp(bd->valuestring, "esp32") == 0 || strcmp(bd->valuestring, "esp32c3") == 0 || strcmp(bd->valuestring, "esp32s3") == 0)) {
+                safe_copy(nd.board, sizeof(nd.board), bd->valuestring);
+            } else {
+                safe_copy(nd.board, sizeof(nd.board), "esp32s3");
+            }
+            bool is_classic = (strcmp(nd.board, "esp32") == 0);
+            bool is_c3 = (strcmp(nd.board, "esp32c3") == 0);
+            cJSON *bm = cJSON_GetObjectItem(obj, "boot_mode");
+            nd.boot_mode = (cJSON_IsNumber(bm) && bm->valueint >= 0 && bm->valueint <= 2) ? bm->valueint : 0;
+            cJSON *mb = cJSON_GetObjectItem(obj, "master_btn_pin");
+            nd.master_btn_pin = cJSON_IsNumber(mb) ? mb->valueint : -1;
 
-            // Parse multi-channel relays + optional push buttons (and validate GPIO conflicts!)
+            // Parse multi-channel relays + optional push buttons + timer (board-aware GPIO conflict check!)
             cJSON *chs = cJSON_GetObjectItem(obj, "channels");
             if (cJSON_IsArray(chs) && cJSON_GetArraySize(chs) > 0) {
                 int nc = cJSON_GetArraySize(chs);
                 if (nc > VS_MAX_NODE_CHANNELS) nc = VS_MAX_NODE_CHANNELS;
-                int used_pins[VS_MAX_NODE_CHANNELS * 2];
+                int used_pins[VS_MAX_NODE_CHANNELS * 2 + 1];
                 int used_n = 0;
                 for (int k = 0; k < nc; k++) {
                     cJSON *co = cJSON_GetArrayItem(chs, k);
@@ -626,6 +680,8 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                     ch.pin = cJSON_IsNumber(cp) ? cp->valueint : -1;
                     cJSON *cb = cJSON_GetObjectItem(co, "btn_pin");
                     ch.btn_pin = cJSON_IsNumber(cb) ? cb->valueint : -1;
+                    cJSON *ct = cJSON_GetObjectItem(co, "timer_s");
+                    ch.timer_s = (cJSON_IsNumber(ct) && ct->valueint > 0) ? (ct->valueint > 86400 ? 86400 : ct->valueint) : 0;
                     cJSON *cl = cJSON_GetObjectItem(co, "label");
                     if (cJSON_IsString(cl) && cl->valuestring[0]) {
                         safe_copy(ch.label, sizeof(ch.label), cl->valuestring);
@@ -633,14 +689,25 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                         snprintf(ch.label, sizeof(ch.label), "Relay %u", (unsigned)((k + 1) % 10));
                     }
 
-                    if (ch.pin < 0 || ch.pin > 48) {
+                    int max_gpio = is_c3 ? 21 : (is_classic ? 39 : 48);
+                    if (ch.pin < 0 || ch.pin > max_gpio) {
                         cJSON_Delete(root);
-                        snprintf(err_buf, err_len, "node '%s' CH%d invalid output GPIO %d", nd.name, k + 1, ch.pin);
+                        snprintf(err_buf, err_len, "node '%s' CH%d invalid output GPIO %d for %s", nd.name, k + 1, ch.pin, nd.board);
                         return false;
                     }
-                    if (ch.pin >= 26 && ch.pin <= 37) {
+                    if (!is_classic && !is_c3 && ch.pin >= 26 && ch.pin <= 37) {
                         cJSON_Delete(root);
                         snprintf(err_buf, err_len, "node '%s' CH%d GPIO %d reserved (26-37)", nd.name, k + 1, ch.pin);
+                        return false;
+                    }
+                    if (is_classic && ((ch.pin >= 6 && ch.pin <= 11) || (ch.pin >= 34 && ch.pin <= 39))) {
+                        cJSON_Delete(root);
+                        snprintf(err_buf, err_len, "node '%s' CH%d GPIO %d unusable as output on ESP32", nd.name, k + 1, ch.pin);
+                        return false;
+                    }
+                    if (is_c3 && ch.pin >= 12 && ch.pin <= 17) {
+                        cJSON_Delete(root);
+                        snprintf(err_buf, err_len, "node '%s' CH%d GPIO %d reserved on ESP32-C3 (12-17)", nd.name, k + 1, ch.pin);
                         return false;
                     }
                     for (int u = 0; u < used_n; u++) {
@@ -653,14 +720,24 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                     used_pins[used_n++] = ch.pin;
 
                     if (ch.btn_pin != -1) {
-                        if (ch.btn_pin < 0 || ch.btn_pin > 48) {
+                        if (ch.btn_pin < 0 || ch.btn_pin > max_gpio) {
                             cJSON_Delete(root);
                             snprintf(err_buf, err_len, "node '%s' CH%d invalid button GPIO %d", nd.name, k + 1, ch.btn_pin);
                             return false;
                         }
-                        if (ch.btn_pin >= 26 && ch.btn_pin <= 37) {
+                        if (!is_classic && !is_c3 && ch.btn_pin >= 26 && ch.btn_pin <= 37) {
                             cJSON_Delete(root);
                             snprintf(err_buf, err_len, "node '%s' CH%d button GPIO %d reserved (26-37)", nd.name, k + 1, ch.btn_pin);
+                            return false;
+                        }
+                        if (is_classic && ch.btn_pin >= 6 && ch.btn_pin <= 11) {
+                            cJSON_Delete(root);
+                            snprintf(err_buf, err_len, "node '%s' CH%d button GPIO %d flash (6-11)", nd.name, k + 1, ch.btn_pin);
+                            return false;
+                        }
+                        if (is_c3 && ch.btn_pin >= 12 && ch.btn_pin <= 17) {
+                            cJSON_Delete(root);
+                            snprintf(err_buf, err_len, "node '%s' CH%d button GPIO %d reserved (12-17)", nd.name, k + 1, ch.btn_pin);
                             return false;
                         }
                         for (int u = 0; u < used_n; u++) {
@@ -674,6 +751,24 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                     }
                     nd.channels[nd.channel_count++] = ch;
                 }
+                if (nd.master_btn_pin != -1) {
+                    int max_gpio = is_c3 ? 21 : (is_classic ? 39 : 48);
+                    if (nd.master_btn_pin < 0 || nd.master_btn_pin > max_gpio ||
+                        (!is_classic && !is_c3 && nd.master_btn_pin >= 26 && nd.master_btn_pin <= 37) ||
+                        (is_classic && nd.master_btn_pin >= 6 && nd.master_btn_pin <= 11) ||
+                        (is_c3 && nd.master_btn_pin >= 12 && nd.master_btn_pin <= 17)) {
+                        cJSON_Delete(root);
+                        snprintf(err_buf, err_len, "node '%s' invalid/reserved master button GPIO %d", nd.name, nd.master_btn_pin);
+                        return false;
+                    }
+                    for (int u = 0; u < used_n; u++) {
+                        if (used_pins[u] == nd.master_btn_pin) {
+                            cJSON_Delete(root);
+                            snprintf(err_buf, err_len, "GPIO conflict on node '%s': master button GPIO %d already assigned", nd.name, nd.master_btn_pin);
+                            return false;
+                        }
+                    }
+                }
                 if (nd.channel_count > 0) {
                     nd.default_pin = nd.channels[0].pin;
                 }
@@ -682,9 +777,46 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                 nd.channel_count = 1;
                 nd.channels[0].pin = nd.default_pin;
                 nd.channels[0].btn_pin = -1;
+                nd.channels[0].timer_s = 0;
                 safe_copy(nd.channels[0].label, sizeof(nd.channels[0].label), "Relay 1");
             }
             out->nodes[out->node_count++] = nd;
+        }
+    }
+
+    cJSON *scenes = cJSON_GetObjectItem(root, "scenes");
+    if (cJSON_IsArray(scenes)) {
+        int sn = cJSON_GetArraySize(scenes);
+        if (sn > VS_MAX_SCENES) sn = VS_MAX_SCENES;
+        out->scene_count = 0;
+        for (int i = 0; i < sn; i++) {
+            cJSON *so = cJSON_GetArrayItem(scenes, i);
+            if (!cJSON_IsObject(so)) continue;
+            vs_scene_t sc;
+            memset(&sc, 0, sizeof(sc));
+            cJSON *sid = cJSON_GetObjectItem(so, "id");
+            sc.id = (cJSON_IsNumber(sid) && sid->valueint > 0) ? sid->valueint : (i + 1);
+            cJSON *snm = cJSON_GetObjectItem(so, "name");
+            safe_copy(sc.name, sizeof(sc.name), (cJSON_IsString(snm) && snm->valuestring[0]) ? snm->valuestring : "Scene");
+            cJSON *st_arr = cJSON_GetObjectItem(so, "steps");
+            if (cJSON_IsArray(st_arr)) {
+                int kn = cJSON_GetArraySize(st_arr);
+                if (kn > VS_MAX_SCENE_STEPS) kn = VS_MAX_SCENE_STEPS;
+                for (int k = 0; k < kn; k++) {
+                    cJSON *sto = cJSON_GetArrayItem(st_arr, k);
+                    if (!cJSON_IsObject(sto)) continue;
+                    vs_scene_step_t st;
+                    memset(&st, 0, sizeof(st));
+                    cJSON *f;
+                    st.node_id = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "node_id")) ? f->valueint : 0;
+                    st.pin = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "pin")) ? f->valueint : 4;
+                    st.op = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "op")) ? f->valueint : 0;
+                    st.val = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "val")) ? f->valueint : 0;
+                    st.dur = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "dur")) ? f->valueint : 200;
+                    sc.steps[sc.step_count++] = st;
+                }
+            }
+            out->scenes[out->scene_count++] = sc;
         }
     }
 
@@ -840,6 +972,30 @@ void config_store_get_status_led(int *out_pin, char *out_type, size_t out_type_l
         safe_copy(out_type, out_type_len, s_cfg.status_led_type);
     }
     xSemaphoreGive(s_mutex);
+}
+
+void config_store_get_buzzer(int *out_pin, bool *out_enabled)
+{
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    if (out_pin) *out_pin = s_cfg.buzzer_pin;
+    if (out_enabled) *out_enabled = s_cfg.chime_enabled;
+    xSemaphoreGive(s_mutex);
+}
+
+bool config_store_get_scene(int scene_id, vs_scene_t *out_scene)
+{
+    if (scene_id <= 0 || !out_scene) return false;
+    bool found = false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    for (int i = 0; i < s_cfg.scene_count; i++) {
+        if (s_cfg.scenes[i].id == scene_id) {
+            *out_scene = s_cfg.scenes[i];
+            found = true;
+            break;
+        }
+    }
+    xSemaphoreGive(s_mutex);
+    return found;
 }
 
 bool config_store_resolve_node(int node_id, char *out_mac, size_t out_mac_len, char *out_name, size_t out_name_len)
