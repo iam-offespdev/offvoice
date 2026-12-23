@@ -555,7 +555,7 @@ class AppRepository(
 
             // Validate Action
             val act = cmd.action
-            if (act.type != "log_only") {
+            if (act.type != "log_only" && act.type != "espnow") {
                 validateGpioPin(act.pin, "Command #$num (${cmd.phrase}) Action Pin", allowDisabled = (act.type == "wled"))
             }
 
@@ -606,6 +606,20 @@ class AppRepository(
                     }
                     if (act.numLeds !in 0..300) {
                         errors.add("Command #$num WLED LED count must be 0 (strip default) or 1..300.")
+                    }
+                }
+                "espnow" -> {
+                    if (act.pin !in 0..48) {
+                        errors.add("Command #$num ESP-NOW remote pin must be 0..48.")
+                    }
+                    if (act.op !in 0..5) {
+                        errors.add("Command #$num ESP-NOW operation must be 0..5.")
+                    }
+                    val m = act.mac.trim()
+                    if (m.isNotEmpty() && !m.equals("broadcast", ignoreCase = true) && !m.equals("all", ignoreCase = true) &&
+                        !m.matches(Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"))
+                    ) {
+                        errors.add("Command #$num ESP-NOW MAC must be blank (broadcast) or AA:BB:CC:DD:EE:FF.")
                     }
                 }
             }

@@ -19,6 +19,8 @@ data class StatusResponse(
     @SerialName("uptime_s") val uptimeS: Float = 0f,
     @SerialName("free_heap") val freeHeap: Long = 0L,
     @SerialName("free_psram") val freePsram: Long = 0L,
+    @SerialName("espnow_mac") val espnowMac: String = "",
+    @SerialName("wifi_channel") val wifiChannel: Int = 1,
     @SerialName("reload_errors") val reloadErrors: List<String> = emptyList()
 )
 
@@ -75,9 +77,18 @@ val WLED_EFFECT_NAMES = listOf(
     "Music: Beat Strobe"
 )
 
+val ESPNOW_OPS = listOf(
+    0 to "OFF",
+    1 to "ON",
+    2 to "TOGGLE",
+    3 to "PULSE",
+    4 to "PWM %",
+    5 to "SERVO °"
+)
+
 @Serializable
 data class ActionConfig(
-    val type: String = "gpio_high", // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, wled, log_only
+    val type: String = "gpio_high", // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, wled, espnow, log_only
     val pin: Int = 2,
     val value: Int = 100, // pwm 0..100, or wled brightness 0..255 (0 = power off)
     val angle: Int = 0,
@@ -90,7 +101,9 @@ data class ActionConfig(
     val effect: Int = 0,
     val speed: Int = 128,
     val intensity: Int = 128,
-    @SerialName("music_sync") val musicSync: Boolean = false
+    @SerialName("music_sync") val musicSync: Boolean = false,
+    val op: Int = 1, // espnow: 0=off, 1=on, 2=toggle, 3=pulse, 4=pwm, 5=servo
+    val mac: String = "" // espnow target MAC (blank = broadcast)
 )
 
 @Serializable

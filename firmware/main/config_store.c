@@ -215,6 +215,8 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
             cJSON_AddNumberToObject(act, "speed", cmd->action.speed);
             cJSON_AddNumberToObject(act, "intensity", cmd->action.intensity);
             cJSON_AddBoolToObject(act, "music_sync", cmd->action.music_sync);
+            cJSON_AddNumberToObject(act, "op", cmd->action.op);
+            cJSON_AddStringToObject(act, "mac", cmd->action.mac);
         } else {
             // Slim NVS format: only persist fields used by this action type (~60% smaller!)
             if (strcmp(t, "log_only") != 0) {
@@ -244,6 +246,18 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
                 cJSON_AddNumberToObject(act, "speed", cmd->action.speed);
                 cJSON_AddNumberToObject(act, "intensity", cmd->action.intensity);
                 cJSON_AddBoolToObject(act, "music_sync", cmd->action.music_sync);
+            } else if (strcmp(t, "espnow") == 0) {
+                cJSON_AddNumberToObject(act, "op", cmd->action.op);
+                if (cmd->action.mac[0]) {
+                    cJSON_AddStringToObject(act, "mac", cmd->action.mac);
+                }
+                if (cmd->action.op == 4) {
+                    cJSON_AddNumberToObject(act, "value", cmd->action.value);
+                } else if (cmd->action.op == 5) {
+                    cJSON_AddNumberToObject(act, "angle", cmd->action.angle);
+                } else if (cmd->action.op == 3) {
+                    cJSON_AddNumberToObject(act, "duration_ms", cmd->action.duration_ms);
+                }
             }
         }
         cJSON_AddItemToArray(cmds, obj);
@@ -274,8 +288,13 @@ static bool parse_action_obj(cJSON *act, vs_action_t *out, char *err_buf, size_t
     out->pin = cJSON_IsNumber(pin) ? pin->valueint : -1;
 
     bool is_wled = (strcmp(out->type, "wled") == 0);
-    if (strcmp(out->type, "log_only") != 0 && !(is_wled && out->pin == -1) && !config_store_is_safe_gpio(out->pin)) {
+    bool is_espnow = (strcmp(out->type, "espnow") == 0);
+    if (strcmp(out->type, "log_only") != 0 && !is_espnow && !(is_wled && out->pin == -1) && !config_store_is_safe_gpio(out->pin)) {
         snprintf(err_buf, err_len, "unsafe or invalid GPIO pin %d (26-37 reserved for flash/PSRAM)", out->pin);
+        return false;
+    }
+    if (is_espnow && (out->pin < 0 || out->pin > 48)) {
+        snprintf(err_buf, err_len, "remote ESP-NOW pin %d out of range (0-48)", out->pin);
         return false;
     }
 
@@ -337,6 +356,17 @@ static bool parse_action_obj(cJSON *act, vs_action_t *out, char *err_buf, size_t
 
     v = cJSON_GetObjectItem(act, "music_sync");
     out->music_sync = cJSON_IsBool(v) && cJSON_IsTrue(v);
+
+    v = cJSON_GetObjectItem(act, "op");
+    out->op = cJSON_IsNumber(v) ? v->valueint : 1;
+    if (out->op < 0 || out->op > 5) out->op = 1;
+
+    v = cJSON_GetObjectItem(act, "mac");
+    if (cJSON_IsString(v) && v->valuestring[0]) {
+        safe_copy(out->mac, sizeof(out->mac), v->valuestring);
+    } else {
+        out->mac[0] = '\0';
+    }
 
     return true;
 }

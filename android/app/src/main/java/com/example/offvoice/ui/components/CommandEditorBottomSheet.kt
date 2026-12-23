@@ -22,6 +22,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.offvoice.data.model.ActionConfig
 import com.example.offvoice.data.model.CommandItem
+import com.example.offvoice.data.model.ESPNOW_OPS
 import com.example.offvoice.data.model.WLED_EFFECT_NAMES
 import com.example.offvoice.ui.theme.LocalCrtColors
 
@@ -35,6 +36,7 @@ private val ACTION_TYPES = listOf(
     "buzzer" to "BUZZER — Tone freq & duration",
     "rgb" to "RGB — WS2812 LED strip color",
     "wled" to "WLED — Strip effect & music sync",
+    "espnow" to "ESP-NOW — Remote ESP node wireless",
     "log_only" to "LOG ONLY — Event feed only",
 )
 
@@ -65,9 +67,12 @@ fun CommandEditorBottomSheet(
     var speed by remember(command) { mutableIntStateOf(command?.action?.speed ?: 128) }
     var intensity by remember(command) { mutableIntStateOf(command?.action?.intensity ?: 128) }
     var musicSync by remember(command) { mutableStateOf(command?.action?.musicSync ?: false) }
+    var espnowOp by remember(command) { mutableIntStateOf(command?.action?.op ?: 1) }
+    var espnowMac by remember(command) { mutableStateOf(command?.action?.mac ?: "") }
 
     var expandedDropdown by remember { mutableStateOf(false) }
     var expandedEffectDropdown by remember { mutableStateOf(false) }
+    var expandedOpDropdown by remember { mutableStateOf(false) }
 
     val trimmedPhrase = phrase.trim()
     val pin = pinText.toIntOrNull() ?: if (actionType == "wled") -1 else -99
@@ -76,9 +81,15 @@ fun CommandEditorBottomSheet(
     val isPinReserved = pin in 26..37
     val isPinInvalid = when (actionType) {
         "log_only" -> false
+        "espnow" -> pin !in 0..48
         "wled" -> pin != -1 && (pin !in 0..48 || isPinReserved)
         else -> pin !in 0..48 || isPinReserved
     }
+    val trimmedMac = espnowMac.trim()
+    val isMacInvalid = actionType == "espnow" && trimmedMac.isNotEmpty() &&
+        !trimmedMac.equals("broadcast", ignoreCase = true) &&
+        !trimmedMac.equals("all", ignoreCase = true) &&
+        !trimmedMac.matches(Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"))
     val wordCount = trimmedPhrase.split("\\s+".toRegex()).count { it.isNotEmpty() }
     val isPhraseLengthInvalid = trimmedPhrase.length !in 2..63
     val isPhraseCharsInvalid = trimmedPhrase.isNotEmpty() && !trimmedPhrase.matches(Regex("^[a-zA-Z ]+$"))
@@ -433,6 +444,85 @@ fun CommandEditorBottomSheet(
                         )
                     }
                 }
+                "espnow" -> {
+                    OutlinedTextField(
+                        value = espnowMac,
+                        onValueChange = { espnowMac = it.uppercase().take(17) },
+                        label = { Text("Target Node MAC (blank = Broadcast ALL)") },
+                        placeholder = { Text("AA:BB:CC:DD:EE:FF") },
+                        singleLine = true,
+                        isError = isMacInvalid,
+                        supportingText = {
+                            when {
+                                isMacInvalid -> Text("Format: AA:BB:CC:DD:EE:FF or leave blank for Broadcast.", color = crt.danger)
+                                trimmedMac.isEmpty() -> Text("Broadcast mode: sends to ALL nearby ESP-NOW nodes.", color = crt.accent)
+                                else -> Text("Unicast mode: sends only to this ESP node.", color = crt.textSoft)
+                            }
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = crt.accent, unfocusedBorderColor = crt.border),
+                    )
+                    Spacer(modifier = Modifier.height(8.dp))
+                    Text(text = "REMOTE OPERATION", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ExposedDropdownMenuBox(
+                        expanded = expandedOpDropdown,
+                        onExpandedChange = { next ->
+                            if (next) focusManager.clearFocus()
+                            expandedOpDropdown = next
+                        },
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        val opLabel = ESPNOW_OPS.firstOrNull { it.first == espnowOp }?.second ?: "ON"
+                        OutlinedTextField(
+                            value = opLabel,
+                            onValueChange = {},
+                            readOnly = true,
+                            singleLine = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedOpDropdown) },
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth(),
+                        )
+                        ExposedDropdownMenu(
+                            expanded = expandedOpDropdown,
+                            onDismissRequest = { expandedOpDropdown = false },
+                            containerColor = crt.surface2,
+                        ) {
+                            ESPNOW_OPS.forEach { (code, label) ->
+                                DropdownMenuItem(
+                                    text = {
+                                        Text(
+                                            text = label,
+                                            fontFamily = FontFamily.Monospace,
+                                            fontWeight = if (code == espnowOp) FontWeight.Bold else FontWeight.Normal,
+                                            color = if (code == espnowOp) crt.accent else crt.text,
+                                        )
+                                    },
+                                    onClick = {
+                                        espnowOp = code
+                                        expandedOpDropdown = false
+                                    },
+                                )
+                            }
+                        }
+                    }
+                    Spacer(modifier = Modifier.height(8.dp))
+                    when (espnowOp) {
+                        3 -> {
+                            Text(text = "PULSE DURATION: ${durationMs}ms", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                            Slider(value = durationMs.toFloat(), onValueChange = { durationMs = it.toInt() }, valueRange = 20f..10000f)
+                        }
+                        4 -> {
+                            Text(text = "REMOTE PWM DUTY: ${value.coerceIn(0, 100)}%", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                            Slider(value = value.coerceIn(0, 100).toFloat(), onValueChange = { value = it.toInt() }, valueRange = 0f..100f)
+                        }
+                        5 -> {
+                            Text(text = "REMOTE SERVO ANGLE: $angle°", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                            Slider(value = angle.toFloat(), onValueChange = { angle = it.toInt() }, valueRange = 0f..180f)
+                        }
+                    }
+                }
             }
 
             Spacer(modifier = Modifier.height(20.dp))
@@ -460,11 +550,13 @@ fun CommandEditorBottomSheet(
                             speed = speed,
                             intensity = intensity,
                             musicSync = musicSync,
+                            op = espnowOp,
+                            mac = trimmedMac,
                         )
                         onTest(currentAction)
                     },
                     modifier = Modifier.weight(1f),
-                    enabled = !isPinInvalid,
+                    enabled = !isPinInvalid && !isMacInvalid,
                 )
 
                 Spacer(modifier = Modifier.width(12.dp))
@@ -487,6 +579,8 @@ fun CommandEditorBottomSheet(
                             speed = speed,
                             intensity = intensity,
                             musicSync = musicSync,
+                            op = espnowOp,
+                            mac = trimmedMac,
                         )
                         val updatedCmd = CommandItem(
                             id = command?.id ?: 0,
@@ -499,7 +593,7 @@ fun CommandEditorBottomSheet(
                     },
                     isPrimary = true,
                     modifier = Modifier.weight(1f),
-                    enabled = !isPinInvalid && !isPhraseLengthInvalid && !isPhraseCharsInvalid && trimmedPhrase.isNotEmpty(),
+                    enabled = !isPinInvalid && !isMacInvalid && !isPhraseLengthInvalid && !isPhraseCharsInvalid && trimmedPhrase.isNotEmpty(),
                 )
             }
             Spacer(modifier = Modifier.height(24.dp))

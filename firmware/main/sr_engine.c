@@ -21,6 +21,7 @@
 #include "mic_i2s.h"
 #include "config_store.h"
 #include "action_engine.h"
+#include "espnow_bridge.h"
 
 static const char *TAG = "SR_ENGINE";
 
@@ -439,6 +440,10 @@ char *sr_engine_get_status_json_alloc(void)
     cJSON_AddNumberToObject(root, "uptime_s", (double)(esp_timer_get_time() / 1000000LL));
     cJSON_AddNumberToObject(root, "free_heap", (double)heap_caps_get_free_size(MALLOC_CAP_INTERNAL));
     cJSON_AddNumberToObject(root, "free_psram", (double)heap_caps_get_free_size(MALLOC_CAP_SPIRAM));
+    char en_mac[18] = {0};
+    espnow_bridge_get_mac_str(en_mac, sizeof(en_mac));
+    cJSON_AddStringToObject(root, "espnow_mac", en_mac);
+    cJSON_AddNumberToObject(root, "wifi_channel", espnow_bridge_get_channel());
 
     cJSON *errs = cJSON_Parse(s_reload_errors_json);
     if (errs) {

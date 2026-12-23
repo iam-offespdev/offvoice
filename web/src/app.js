@@ -31,7 +31,16 @@ const ACTION_TYPES = [
   ["buzzer", "Buzzer Beep"],
   ["rgb", "WS2812 RGB"],
   ["wled", "WLED Effect"],
+  ["espnow", "ESP-NOW Remote"],
   ["log_only", "Log Only"],
+];
+const ESPNOW_OPS = [
+  [0, "OFF"],
+  [1, "ON"],
+  [2, "TOGGLE"],
+  [3, "PULSE"],
+  [4, "PWM %"],
+  [5, "SERVO °"],
 ];
 
 let manifest = { builds: [] };
@@ -352,6 +361,19 @@ function paramInputsHtml(i, a, dis) {
     const opts = FX_NAMES.map((n, idx) => `<option value="${idx}" ${(a.effect ?? 0) === idx ? "selected" : ""}>${esc(n)}</option>`).join("");
     return `<div class="mini-params">${paramField("Effect", `<select data-idx="${i}" data-k="effect" ${dis}>${opts}</select>`)}${paramField("Bri", `<input type="number" min="0" max="255" value="${a.value ?? 160}" title="Brightness 0-255 (0=off)" data-idx="${i}" data-k="value" ${dis} />`)}${paramField("Color", `<input type="color" value="${hex}" title="Primary Color" data-idx="${i}" data-k="color" ${dis} />`)}${paramField("Sync", `<input type="checkbox" ${a.music_sync ? "checked" : ""} title="Music Sync" data-idx="${i}" data-k="music_sync" ${dis} />`)}</div>`;
   }
+  if (a.type === "espnow") {
+    const op = a.op ?? 1;
+    const ops = ESPNOW_OPS.map(([k, n]) => `<option value="${k}" ${op === k ? "selected" : ""}>${n}</option>`).join("");
+    const extra =
+      op === 4
+        ? paramField("Duty %", `<input type="number" min="0" max="100" value="${a.value ?? 100}" data-idx="${i}" data-k="value" ${dis} />`)
+        : op === 5
+        ? paramField("Angle", `<input type="number" min="0" max="180" value="${a.angle ?? 90}" data-idx="${i}" data-k="angle" ${dis} />`)
+        : op === 3
+        ? paramField("ms", `<input type="number" min="20" max="10000" value="${a.duration_ms ?? 300}" data-idx="${i}" data-k="duration_ms" ${dis} />`)
+        : "";
+    return `<div class="mini-params">${paramField("MAC (blank=All)", `<input type="text" placeholder="Broadcast" value="${esc(a.mac || "")}" style="width:126px" data-idx="${i}" data-k="mac" ${dis} />`)}${paramField("Pin", `<input type="number" min="0" max="48" value="${a.pin ?? 2}" data-idx="${i}" data-k="pin" ${dis} />`)}${paramField("Op", `<select data-idx="${i}" data-k="op" ${dis}>${ops}</select>`)}${extra}</div>`;
+  }
   return `<div class="mini-params">${pin}</div>`;
 }
 
@@ -403,8 +425,11 @@ function renderUsbCommands() {
         usbCfg.commands[i].action.b = parseInt(el.value.slice(5, 7), 16) || 0;
       } else if (k === "music_sync") {
         usbCfg.commands[i].action.music_sync = !!el.checked;
+      } else if (k === "mac") {
+        usbCfg.commands[i].action.mac = el.value.trim();
       } else if (el.value !== "") {
         usbCfg.commands[i].action[k] = Number(el.value);
+        if (k === "op") renderUsbCommands();
       }
     };
     el.addEventListener("input", sync);
@@ -551,6 +576,9 @@ function handleSerialMessage(msg) {
     $("uRms").textContent = Math.round(rms);
     $("uRmsFill").style.width = Math.min(100, Math.round(rms / 45)) + "%";
     $("uIp").textContent = s.sta_ip ? s.sta_ip : `${s.ap_ssid} (${s.ap_ip})`;
+    if ($("uMac") && s.espnow_mac) {
+      $("uMac").textContent = `${s.espnow_mac} (CH ${s.wifi_channel ?? 1})`;
+    }
     const eb = $("uErrBanner");
     if (eb) {
       if (Array.isArray(s.reload_errors) && s.reload_errors.length) {
@@ -657,7 +685,7 @@ $("btnUsbAddCmd").addEventListener("click", () => {
     id: maxId + 1,
     phrase: "new command",
     enabled: true,
-    action: { type: "gpio_toggle", pin: 2, value: 100, angle: 90, freq_hz: 2000, duration_ms: 250, r: 0, g: 255, b: 0, num_leds: 1, effect: 0, speed: 128, intensity: 128, music_sync: false },
+    action: { type: "gpio_toggle", pin: 2, value: 100, angle: 90, freq_hz: 2000, duration_ms: 250, r: 0, g: 255, b: 0, num_leds: 1, effect: 0, speed: 128, intensity: 128, music_sync: false, op: 1, mac: "" },
   });
   renderUsbCommands();
 });

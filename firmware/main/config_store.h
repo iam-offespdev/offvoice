@@ -13,12 +13,12 @@ extern "C" {
 #define VS_MAX_PHRASE_LEN 64
 
 typedef struct {
-    char type[24];       // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, wled, log_only
-    int pin;             // -1 = use configured LED strip pin for wled
+    char type[24];       // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, wled, espnow, log_only
+    int pin;             // -1 = use configured LED strip pin for wled; remote GPIO for espnow
     int value;           // pwm 0..100, or wled brightness 0..255 (0 = power off)
-    int angle;           // servo 0..180
+    int angle;           // servo 0..180 (local or espnow servo)
     int freq_hz;         // buzzer Hz
-    int duration_ms;     // gpio_pulse / buzzer ms
+    int duration_ms;     // gpio_pulse / buzzer / espnow pulse ms
     int r;
     int g;
     int b;
@@ -27,6 +27,8 @@ typedef struct {
     int speed;           // wled speed (0..255)
     int intensity;       // wled intensity (0..255)
     bool music_sync;     // wled music sync toggle
+    int op;              // espnow op: 0=off, 1=on, 2=toggle, 3=pulse, 4=pwm, 5=servo
+    char mac[18];        // espnow target MAC ("AA:BB:CC:DD:EE:FF" or "" = broadcast)
 } vs_action_t;
 
 typedef struct {

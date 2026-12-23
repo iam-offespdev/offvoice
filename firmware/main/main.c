@@ -11,6 +11,7 @@
 
 #include "config_store.h"
 #include "action_engine.h"
+#include "espnow_bridge.h"
 #include "wled_fx.h"
 #include "sr_engine.h"
 #include "web_server.h"
@@ -192,6 +193,7 @@ void app_main(void)
 
     wifi_init_apsta(cfg);
     free(cfg);
+    espnow_bridge_init();
     ESP_ERROR_CHECK(web_server_start());
     serial_bridge_start();
 

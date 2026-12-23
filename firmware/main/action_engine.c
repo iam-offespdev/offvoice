@@ -9,6 +9,7 @@
 #include "esp_timer.h"
 #include "esp_log.h"
 #include "led_strip.h"
+#include "espnow_bridge.h"
 #include "wled_fx.h"
 
 static const char *TAG = "ACTION_ENG";
@@ -213,6 +214,9 @@ esp_err_t action_engine_execute(const vs_action_t *a)
         ESP_LOGI(TAG, "Action: log_only");
         return ESP_OK;
     }
+    if (strcmp(a->type, "espnow") == 0) {
+        return espnow_bridge_send_action(a);
+    }
     bool is_wled = (strcmp(a->type, "wled") == 0);
     if (!(is_wled && a->pin < 0) && !config_store_is_safe_gpio(a->pin)) {
         ESP_LOGW(TAG, "Refused unsafe GPIO %d", a->pin);
@@ -381,6 +385,10 @@ esp_err_t action_engine_test_json(const char *action_json, char *err_buf, size_t
     a.speed = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "speed")) ? v->valueint : 128;
     a.intensity = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "intensity")) ? v->valueint : 128;
     a.music_sync = cJSON_IsBool(v = cJSON_GetObjectItem(act, "music_sync")) && cJSON_IsTrue(v);
+    a.op = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "op")) ? v->valueint : 1;
+    if (cJSON_IsString(v = cJSON_GetObjectItem(act, "mac")) && v->valuestring[0]) {
+        strncpy(a.mac, v->valuestring, sizeof(a.mac) - 1);
+    }
     cJSON_Delete(act);
 
     esp_err_t err = action_engine_execute(&a);

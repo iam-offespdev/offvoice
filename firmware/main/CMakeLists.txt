@@ -4,6 +4,7 @@ idf_component_register(
         "mic_i2s.c"
         "config_store.c"
         "action_engine.c"
+        "espnow_bridge.c"
         "wled_fx.c"
         "sr_engine.c"
         "web_server.c"

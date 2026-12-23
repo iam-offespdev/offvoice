@@ -300,7 +300,8 @@ function renderBars(){
 function drawGraph(v){micBuf.push(v);if(micBuf.length>60)micBuf.shift();micPk=v>micPk?v:Math.max(0,micPk*.96);renderBars()}
 try{setTheme(localStorage.getItem('vs_crt_theme')||'green')}catch(_){setTheme('green')}
 const FX_NAMES=['Solid','Blink','Breathe','Color Wipe','Rainbow','Rainbow Cycle','Theater Chase','Scanner','Comet','Fire 2012','Sparkle','Twinkle','Color Waves','Music: VU Meter','Music: Bass Pulse','Music: Freq Spectrum','Music: Beat Strobe'];
-const TYPES=[['gpio_high','GPIO HIGH'],['gpio_low','GPIO LOW'],['gpio_toggle','GPIO TOGGLE'],['gpio_pulse','GPIO PULSE'],['pwm','LED PWM (%)'],['servo','Servo Angle'],['buzzer','Buzzer Beep'],['rgb','WS2812 RGB'],['wled','WLED Effect'],['log_only','Log Only']];
+const TYPES=[['gpio_high','GPIO HIGH'],['gpio_low','GPIO LOW'],['gpio_toggle','GPIO TOGGLE'],['gpio_pulse','GPIO PULSE'],['pwm','LED PWM (%)'],['servo','Servo Angle'],['buzzer','Buzzer Beep'],['rgb','WS2812 RGB'],['wled','WLED Effect'],['espnow','ESP-NOW Remote'],['log_only','Log Only']];
+const EN_OPS=[[0,'OFF'],[1,'ON'],[2,'TOGGLE'],[3,'PULSE'],[4,'PWM %'],[5,'SERVO']];
 let ledState={power:false,pin:48,num_leds:1,brightness:140,effect:5,speed:128,intensity:128,r:0,g:255,b:136,music_sync:false,music_gain:100};
 function toast(msg,ok=true){const t=$('toast'),p=gpal();t.textContent=msg;t.style.borderColor=ok?p.ac:p.dg;t.style.display='block';clearTimeout(window._tt);window._tt=setTimeout(()=>t.style.display='none',3200)}
 function showTab(name,el,ti,de){
@@ -326,6 +327,11 @@ function paramHtml(i,a){
     const opts=FX_NAMES.map((n,idx)=>`<option value="${idx}" ${(a.effect??0)===idx?'selected':''}>${n}</option>`).join('');
     return `<div class="mini">${pf('Effect',`<select onchange="updAct(${i},'effect',this.value)">${opts}</select>`)}${pf('Bri',`<input type="number" min="0" max="255" value="${a.value??160}" oninput="updAct(${i},'value',this.value)">`)}${pf('Color',`<input type="color" value="${hex}" oninput="updColor(${i},this.value)">`)}${pf('Sync',`<input type="checkbox" ${a.music_sync?'checked':''} onchange="cfg.commands[${i}].action.music_sync=this.checked">`)}</div>`;
   }
+  if(a.type==='espnow'){
+    const op=a.op??1,opts=EN_OPS.map(([k,n])=>`<option value="${k}" ${op===k?'selected':''}>${n}</option>`).join('');
+    const ex=op===4?pf('Duty %',`<input type="number" min="0" max="100" value="${a.value??100}" oninput="updAct(${i},'value',this.value)">`):op===5?pf('Angle',`<input type="number" min="0" max="180" value="${a.angle??90}" oninput="updAct(${i},'angle',this.value)">`):op===3?pf('ms',`<input type="number" min="20" max="10000" value="${a.duration_ms??300}" oninput="updAct(${i},'duration_ms',this.value)">`):'';
+    return `<div class="mini">${pf('MAC (blank=All)',`<input style="width:120px" placeholder="Broadcast" value="${esc(a.mac||'')}" oninput="cfg.commands[${i}].action.mac=this.value.trim()">`)}${pf('Pin',`<input type="number" min="0" max="48" value="${a.pin??2}" oninput="updAct(${i},'pin',this.value)">`)}${pf('Op',`<select onchange="updAct(${i},'op',this.value);renderCmds()">${opts}</select>`)}${ex}</div>`;
+  }
   return `<div class="mini">${pin}</div>`;
 }
 function renderCmds(){
@@ -342,7 +348,7 @@ function addCmd(){
   if(!cfg)return;
   if((cfg.commands||[]).length>=MAX_C){toast('Maximum 80 commands allowed',false);return}
   const mx=(cfg.commands||[]).reduce((m,c)=>Math.max(m,c.id||0),0);
-  cfg.commands.push({id:mx+1,phrase:'new command',enabled:true,action:{type:'gpio_toggle',pin:2,value:100,angle:90,freq_hz:2000,duration_ms:250,r:0,g:255,b:0,num_leds:1,effect:0,speed:128,intensity:128,music_sync:false}});
+  cfg.commands.push({id:mx+1,phrase:'new command',enabled:true,action:{type:'gpio_toggle',pin:2,value:100,angle:90,freq_hz:2000,duration_ms:250,r:0,g:255,b:0,num_leds:1,effect:0,speed:128,intensity:128,music_sync:false,op:1,mac:''}});
   renderCmds();
 }
 function fillLedForm(l){

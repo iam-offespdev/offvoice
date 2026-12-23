@@ -18,6 +18,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.offvoice.data.model.CommandItem
+import com.example.offvoice.data.model.ESPNOW_OPS
 import com.example.offvoice.data.model.WLED_EFFECT_NAMES
 import com.example.offvoice.ui.theme.LocalCrtColors
 
@@ -127,6 +128,12 @@ fun CommandCard(
                                 PhosphorChip(text = "MUSIC", color = crt.warning)
                             }
                         }
+                    }
+                    "espnow" -> {
+                        val opLabel = ESPNOW_OPS.firstOrNull { it.first == act.op }?.second ?: "ON"
+                        val targetLabel = if (act.mac.isBlank()) "ALL NODES" else act.mac.takeLast(8)
+                        PhosphorChip(text = targetLabel, color = crt.warning)
+                        PhosphorChip(text = opLabel, color = crt.accent)
                     }
                 }
             }
