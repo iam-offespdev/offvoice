@@ -17,6 +17,7 @@
 #include "action_engine.h"
 #include "espnow_bridge.h"
 #include "wled_fx.h"
+#include "speaker_id.h"
 #include "sr_engine.h"
 #include "mic_i2s.h"
 
@@ -174,6 +175,25 @@ static void handle_line(const char *line)
             send_typed_data_json("nodes", ns);
             free(ns);
         }
+    } else if (strcmp(cmd, "get_speaker") == 0) {
+        char *sp = speaker_id_get_status_json_alloc();
+        if (sp) {
+            send_typed_data_json("speaker", sp);
+            free(sp);
+        }
+    } else if (strcmp(cmd, "set_speaker") == 0) {
+        cJSON *data = cJSON_GetObjectItem(root, "data");
+        char *data_s = data ? cJSON_PrintUnformatted(data) : NULL;
+        char err_buf[96] = {0};
+        esp_err_t err = data_s ? speaker_id_apply_json(data_s, err_buf, sizeof(err_buf)) : ESP_ERR_INVALID_ARG;
+        free(data_s);
+        send_json_line(err == ESP_OK ? "{\"type\":\"speaker_saved\",\"ok\":true}" : "{\"type\":\"speaker_saved\",\"ok\":false}");
+    } else if (strcmp(cmd, "spk_enroll") == 0) {
+        esp_err_t err = speaker_id_start_enroll();
+        send_json_line(err == ESP_OK ? "{\"type\":\"speaker_enroll\",\"ok\":true,\"enrolling\":true}" : "{\"type\":\"speaker_enroll\",\"ok\":false}");
+    } else if (strcmp(cmd, "spk_reset") == 0) {
+        esp_err_t err = speaker_id_reset();
+        send_json_line(err == ESP_OK ? "{\"type\":\"speaker_reset\",\"ok\":true}" : "{\"type\":\"speaker_reset\",\"ok\":false}");
     } else if (strcmp(cmd, "set_led") == 0) {
         cJSON *data = cJSON_GetObjectItem(root, "data");
         char *data_s = data ? cJSON_PrintUnformatted(data) : NULL;

@@ -13,6 +13,7 @@
 #include "action_engine.h"
 #include "espnow_bridge.h"
 #include "wled_fx.h"
+#include "speaker_id.h"
 #include "sr_engine.h"
 #include "web_server.h"
 #include "serial_bridge.h"
@@ -167,6 +168,7 @@ void app_main(void)
 
     ESP_ERROR_CHECK(config_store_init());
     ESP_ERROR_CHECK(action_engine_init());
+    speaker_id_init();
 
     vs_config_t *cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
     ESP_ERROR_CHECK(cfg ? ESP_OK : ESP_ERR_NO_MEM);

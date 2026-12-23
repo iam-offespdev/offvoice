@@ -133,6 +133,9 @@ class AppRepository(
     private val _nodesResponse = MutableStateFlow<NodesResponse?>(null)
     val nodesResponse: StateFlow<NodesResponse?> = _nodesResponse.asStateFlow()
 
+    private val _speakerStatus = MutableStateFlow<SpeakerStatus?>(null)
+    val speakerStatus: StateFlow<SpeakerStatus?> = _speakerStatus.asStateFlow()
+
     private val _eventsState = MutableStateFlow<List<EventItem>>(emptyList())
     val eventsState: StateFlow<List<EventItem>> = _eventsState.asStateFlow()
 
@@ -388,6 +391,26 @@ class AppRepository(
         transport.getNodes().onSuccess { nr ->
             _nodesResponse.value = nr
             consecutiveFailures = 0
+        }
+    }
+
+    suspend fun fetchSpeaker(): Result<SpeakerStatus> = runUserCommand { transport ->
+        transport.getSpeaker().onSuccess { sp -> _speakerStatus.value = sp }
+    }
+
+    suspend fun updateSpeaker(mode: Int, autoLearn: Boolean, locked: Boolean): Result<GenericOkResponse> = runUserCommand { transport ->
+        transport.setSpeaker(mode, autoLearn, locked).also {
+            if (it.isSuccess) transport.getSpeaker().onSuccess { sp -> _speakerStatus.value = sp }
+        }
+    }
+
+    suspend fun enrollSpeaker(): Result<GenericOkResponse> = runUserCommand { transport ->
+        transport.startSpeakerEnroll()
+    }
+
+    suspend fun resetSpeaker(): Result<GenericOkResponse> = runUserCommand { transport ->
+        transport.resetSpeaker().also {
+            if (it.isSuccess) transport.getSpeaker().onSuccess { sp -> _speakerStatus.value = sp }
         }
     }
 

@@ -15,6 +15,7 @@
 #include "action_engine.h"
 #include "espnow_bridge.h"
 #include "wled_fx.h"
+#include "speaker_id.h"
 #include "sr_engine.h"
 #include "mic_i2s.h"
 #include "web_ui_html.h"
@@ -208,6 +209,45 @@ static esp_err_t get_nodes_handler(httpd_req_t *req)
     return ret;
 }
 
+static esp_err_t get_speaker_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    char *s = speaker_id_get_status_json_alloc();
+    if (!s) return httpd_resp_send_500(req);
+    esp_err_t ret = httpd_resp_sendstr(req, s);
+    free(s);
+    return ret;
+}
+
+static esp_err_t post_speaker_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    char *body = read_req_body_alloc(req, 1024);
+    if (!body) return httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"invalid body\"}");
+    char err_buf[96] = {0};
+    esp_err_t err = speaker_id_apply_json(body, err_buf, sizeof(err_buf));
+    free(body);
+    return httpd_resp_sendstr(req, err == ESP_OK ? "{\"ok\":true}" : "{\"ok\":false}");
+}
+
+static esp_err_t post_speaker_enroll_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    esp_err_t err = speaker_id_start_enroll();
+    return httpd_resp_sendstr(req, err == ESP_OK ? "{\"ok\":true,\"enrolling\":true}" : "{\"ok\":false}");
+}
+
+static esp_err_t post_speaker_reset_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    esp_err_t err = speaker_id_reset();
+    return httpd_resp_sendstr(req, err == ESP_OK ? "{\"ok\":true}" : "{\"ok\":false}");
+}
+
 static esp_err_t post_reset_handler(httpd_req_t *req)
 {
     set_cors(req);
@@ -236,7 +276,7 @@ static esp_err_t post_reboot_handler(httpd_req_t *req)
 esp_err_t web_server_start(void)
 {
     httpd_config_t cfg = HTTPD_DEFAULT_CONFIG();
-    cfg.max_uri_handlers = 16;
+    cfg.max_uri_handlers = 24;
     cfg.lru_purge_enable = true;
     cfg.keep_alive_enable = true;
     cfg.keep_alive_idle = 10;
@@ -262,6 +302,10 @@ esp_err_t web_server_start(void)
         { "/api/led",    HTTP_GET,     get_led_handler,     NULL },
         { "/api/led",    HTTP_POST,    post_led_handler,    NULL },
         { "/api/nodes",  HTTP_GET,     get_nodes_handler,   NULL },
+        { "/api/speaker",        HTTP_GET,  get_speaker_handler,         NULL },
+        { "/api/speaker",        HTTP_POST, post_speaker_handler,        NULL },
+        { "/api/speaker/enroll", HTTP_POST, post_speaker_enroll_handler, NULL },
+        { "/api/speaker/reset",  HTTP_POST, post_speaker_reset_handler,  NULL },
         { "/api/test",   HTTP_POST,    post_test_handler,   NULL },
         { "/api/reset",  HTTP_POST,    post_reset_handler,  NULL },
         { "/api/reboot", HTTP_POST,    post_reboot_handler, NULL },

@@ -16,6 +16,10 @@ interface DeviceTransport {
     suspend fun getLedState(): Result<LedState>
     suspend fun setLedState(update: LedUpdateRequest): Result<GenericOkResponse>
     suspend fun getNodes(): Result<NodesResponse>
+    suspend fun getSpeaker(): Result<SpeakerStatus>
+    suspend fun setSpeaker(mode: Int, autoLearn: Boolean, locked: Boolean): Result<GenericOkResponse>
+    suspend fun startSpeakerEnroll(): Result<GenericOkResponse>
+    suspend fun resetSpeaker(): Result<GenericOkResponse>
     suspend fun resetConfig(): Result<GenericOkResponse>
     suspend fun rebootDevice(): Result<GenericOkResponse>
 }

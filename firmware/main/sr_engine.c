@@ -22,6 +22,7 @@
 #include "config_store.h"
 #include "action_engine.h"
 #include "espnow_bridge.h"
+#include "speaker_id.h"
 
 static const char *TAG = "SR_ENGINE";
 
@@ -245,11 +246,26 @@ static void detect_task(void *arg)
             continue;
         }
 
+        // If Voiceprint Enrollment window is active, collect voiced PCM frames
+        if (speaker_id_is_enrolling()) {
+            speaker_id_feed_pcm(res->data, (int)(res->data_size / sizeof(int16_t)));
+            bool e_ok = false;
+            int e_n = 0, e_tot = SPK_TARGET_SAMPLES;
+            if (speaker_id_poll_enroll(&e_ok, &e_n, &e_tot)) {
+                char msg[64];
+                snprintf(msg, sizeof(msg), e_ok ? "Enrolled sample %d/%d" : "Too quiet — try speaking again", e_n, e_tot);
+                push_event("spk_enroll", msg, e_n, e_ok ? ((float)e_n / (float)e_tot) : 0.0f);
+                action_engine_chime(e_ok ? 2 : 3);
+            }
+            continue;
+        }
+
         if (res->wakeup_state == WAKENET_DETECTED) {
             ESP_LOGI(TAG, "WAKEWORD DETECTED (%s)", s_wn_name);
             config_store_get(cfg);
             s_afe_handle->disable_wakenet(s_afe_data);
             s_multinet->clean(s_mn_data);
+            speaker_id_begin_utterance();
             s_listening = true;
             listen_start_ms = esp_timer_get_time() / 1000LL;
             action_engine_status_feedback(1);
@@ -267,6 +283,7 @@ static void detect_task(void *arg)
                 continue;
             }
 
+            speaker_id_feed_pcm(res->data, (int)(res->data_size / sizeof(int16_t)));
             esp_mn_state_t mn_state = s_multinet->detect(s_mn_data, res->data);
             if (mn_state == ESP_MN_STATE_DETECTING) {
                 continue;
@@ -285,6 +302,18 @@ static void detect_task(void *arg)
                     ESP_LOGI(TAG, "DETECTED id=%d prob=%.2f text=%s (raw=%s)", cmd_id, prob, disp_text, str);
 
                     if (prob >= cfg->min_prob) {
+                        float spk_score = 1.0f;
+                        bool spk_adapted = false;
+                        bool spk_ok = speaker_id_verify_and_adapt(&spk_score, &spk_adapted, prob >= (cfg->min_prob + 0.15f));
+                        if (!spk_ok) {
+                            ESP_LOGW(TAG, "REJECTED by Speaker ID (score=%.2f) cmd=%s", spk_score, disp_text);
+                            action_engine_chime(3);
+                            push_event("spk_reject", disp_text, cmd_id, spk_score);
+                            s_multinet->clean(s_mn_data);
+                            speaker_id_begin_utterance();
+                            continue;
+                        }
+
                         xSemaphoreTake(s_state_mutex, portMAX_DELAY);
                         strncpy(s_last_cmd, disp_text, sizeof(s_last_cmd) - 1);
                         s_last_cmd[sizeof(s_last_cmd) - 1] = '\0';
@@ -300,6 +329,7 @@ static void detect_task(void *arg)
 
                         if (cfg->continuous) {
                             s_multinet->clean(s_mn_data);
+                            speaker_id_begin_utterance();
                             listen_start_ms = esp_timer_get_time() / 1000LL;
                         } else {
                             s_listening = false;
@@ -310,6 +340,7 @@ static void detect_task(void *arg)
                         action_engine_chime(3);
                         push_event("low_conf", disp_text, cmd_id, prob);
                         s_multinet->clean(s_mn_data);
+                        speaker_id_begin_utterance();
                     }
                 }
             } else if (mn_state == ESP_MN_STATE_TIMEOUT) {

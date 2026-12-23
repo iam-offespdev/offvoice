@@ -354,6 +354,44 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
                   </select>
                 </div>
               </div>
+
+              <div class="field-group-title mono" style="margin-top:16px">VOICEPRINT LOCK (OWNER ONLY · AUTO-LEARN)</div>
+              <div style="border:1px solid var(--border);border-radius:10px;padding:12px;background:var(--surface-2)">
+                <div class="row-between" style="margin-bottom:8px;flex-wrap:wrap;gap:6px">
+                  <span id="spkBadge" class="badge-subtle mono">NOT ENROLLED · GUEST MODE</span>
+                  <span id="spkMatchTxt" class="mono" style="font-size:11px;color:var(--text-muted)">Last: --</span>
+                </div>
+                <div class="fields-grid" style="margin-bottom:10px">
+                  <div>
+                    <label>Security Mode</label>
+                    <select id="u_spk_mode" disabled>
+                      <option value="0">Off (Guest Mode)</option>
+                      <option value="1">Medium (72% match)</option>
+                      <option value="2">Strict (82% Owner Only)</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>Auto-Learn (Safe EMA)</label>
+                    <select id="u_spk_auto" disabled>
+                      <option value="true">Enabled (&ge;86%)</option>
+                      <option value="false">Disabled</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label>Lock / Freeze Profile</label>
+                    <select id="u_spk_lock" disabled>
+                      <option value="false">Unlocked</option>
+                      <option value="true">Locked (Frozen)</option>
+                    </select>
+                  </div>
+                </div>
+                <div class="inline-actions" style="flex-wrap:wrap;gap:8px">
+                  <button id="btnSpkEnroll" class="btn primary btn-sm" disabled>Enroll Sample (0/5)</button>
+                  <button id="btnSpkSave" class="btn success btn-sm" disabled>Apply Mode</button>
+                  <button id="btnSpkReset" class="btn danger btn-sm" disabled>Reset Voiceprint</button>
+                </div>
+                <div id="spkHint" class="card-subtext mono" style="margin-top:7px;font-size:10.5px">Click Enroll Sample and speak normally for 2.8 seconds (repeat 5×). Default is Off (Guest).</div>
+              </div>
             </div>
 
             <div class="surface-card flex-col">

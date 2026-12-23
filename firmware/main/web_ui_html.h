@@ -206,6 +206,18 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
             <div><label>Chime Buzzer GPIO (-1 off)</label><input id="f_bz" type="number" min="-1" max="48" value="-1"></div>
             <div><label>Audio Chimes</label><select id="f_chm"><option value="false">Disabled</option><option value="true">Enabled</option></select></div>
           </div>
+          <div class="gt mono">VOICEPRINT LOCK (OWNER ONLY · AUTO-LEARN)</div>
+          <div class="fg">
+            <div><label>Status</label><div class="chip mono" id="spkStTxt">Guest (0/5)</div></div>
+            <div><label>Mode</label><select id="f_spk_m"><option value="0">Off (Guest)</option><option value="1">Medium (72%)</option><option value="2">Strict (82%)</option></select></div>
+            <div><label>Auto-Learn</label><select id="f_spk_a"><option value="true">On (&ge;86%)</option><option value="false">Off</option></select></div>
+            <div><label>Profile Lock</label><select id="f_spk_l"><option value="false">Unlocked</option><option value="true">Frozen</option></select></div>
+          </div>
+          <div class="row" style="margin-top:8px">
+            <button class="btn pri sm" onclick="spkEnroll()">Enroll Sample</button>
+            <button class="btn ok sm" onclick="spkSave()">Apply Voice Lock</button>
+            <button class="btn dng sm" onclick="spkReset()">Reset Print</button>
+          </div>
           <div class="hint">Avoid GPIOs 26&ndash;37 (reserved for Flash/Octal PSRAM). Mic pin changes require reboot.</div>
           <div class="row" style="margin-top:14px">
             <button class="btn pri" onclick="saveConfig()">Save Settings</button>
@@ -512,7 +524,11 @@ async function pollEvents(){
     $('evList').innerHTML=arr.map(e=>`<div class="ev ${esc(e.kind)}"><div><span class="k">${esc(e.kind)}</span><b>${esc(e.text||'')}</b></div><div class="mono" style="font-size:11px;color:var(--mu)">${e.prob?Math.round(e.prob*100)+'% ':''}${Math.round(e.ts_ms/1000)}s</div></div>`).join('')||'<div class="hint">No events yet.</div>';
   }catch(e){}
 }
-loadConfig();loadNodes();pollStatus();pollEvents();
+async function loadSpk(){try{const r=await fetch('/api/speaker');const s=await r.json();if($('spkStTxt'))$('spkStTxt').textContent=s.enrolling?'SPEAK NOW...':(s.enrolled?`ON (${s.samples}/${s.target_samples}) · ${Math.round((s.last_score||0)*100)}%`:`Guest (${s.samples}/${s.target_samples})`);if($('f_spk_m'))$('f_spk_m').value=String(s.mode??0);if($('f_spk_a'))$('f_spk_a').value=String(!!s.auto_learn);if($('f_spk_l'))$('f_spk_l').value=String(!!s.locked)}catch(e){}}
+async function spkEnroll(){const r=await fetch('/api/speaker/enroll',{method:'POST'});const d=await r.json();toast(d.ok?'Speak normally for 2.8s!':'Failed',d.ok);if($('spkStTxt'))$('spkStTxt').textContent='SPEAK NOW...';setTimeout(loadSpk,3100)}
+async function spkSave(){const r=await fetch('/api/speaker',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({mode:+$('f_spk_m').value,auto_learn:$('f_spk_a').value==='true',locked:$('f_spk_l').value==='true'})});const d=await r.json();toast(d.ok?'Voice Lock saved!':'Failed',d.ok);loadSpk()}
+async function spkReset(){if(!confirm('Reset voiceprint?'))return;const r=await fetch('/api/speaker/reset',{method:'POST'});const d=await r.json();toast(d.ok?'Voiceprint reset':'Failed',d.ok);loadSpk()}
+loadConfig();loadNodes();loadSpk();pollStatus();pollEvents();
 setInterval(pollStatus,250);setInterval(pollEvents,2500);setInterval(loadNodes,4000);
 </script>
 </body>

@@ -400,6 +400,41 @@ class WifiTransport(
             json.decodeFromString<NodesResponse>(body)
         }
 
+    override suspend fun getSpeaker(): Result<SpeakerStatus> =
+        runNetworkCall("GET /api/speaker") {
+            val request = buildRequest("${getBaseUrl()}/api/speaker").get().build()
+            val body = executeCancellable(pollClient, request)
+            json.decodeFromString<SpeakerStatus>(body)
+        }
+
+    override suspend fun setSpeaker(mode: Int, autoLearn: Boolean, locked: Boolean): Result<GenericOkResponse> =
+        runNetworkCall("POST /api/speaker") {
+            val payload = """{"mode":$mode,"auto_learn":$autoLearn,"locked":$locked}"""
+            val request = buildRequest("${getBaseUrl()}/api/speaker")
+                .post(payload.toRequestBody(JSON_MEDIA_TYPE))
+                .build()
+            val body = executeCancellable(commandClient, request)
+            json.decodeFromString<GenericOkResponse>(body)
+        }
+
+    override suspend fun startSpeakerEnroll(): Result<GenericOkResponse> =
+        runNetworkCall("POST /api/speaker/enroll") {
+            val request = buildRequest("${getBaseUrl()}/api/speaker/enroll")
+                .post(EMPTY_JSON_BODY)
+                .build()
+            val body = executeCancellable(commandClient, request)
+            json.decodeFromString<GenericOkResponse>(body)
+        }
+
+    override suspend fun resetSpeaker(): Result<GenericOkResponse> =
+        runNetworkCall("POST /api/speaker/reset") {
+            val request = buildRequest("${getBaseUrl()}/api/speaker/reset")
+                .post(EMPTY_JSON_BODY)
+                .build()
+            val body = executeCancellable(commandClient, request)
+            json.decodeFromString<GenericOkResponse>(body)
+        }
+
     override suspend fun resetConfig(): Result<GenericOkResponse> =
         runNetworkCall("POST /api/reset") {
             val request = buildRequest("${getBaseUrl()}/api/reset")

@@ -6,6 +6,7 @@ idf_component_register(
         "action_engine.c"
         "espnow_bridge.c"
         "wled_fx.c"
+        "speaker_id.c"
         "sr_engine.c"
         "web_server.c"
         "serial_bridge.c"

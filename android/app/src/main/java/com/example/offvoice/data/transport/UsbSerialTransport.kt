@@ -310,6 +310,31 @@ class UsbSerialTransport(
         }
     }
 
+    override suspend fun getSpeaker(): Result<SpeakerStatus> {
+        val payload = """{"cmd":"get_speaker"}"""
+        val res = executeCommand("speaker", payload, timeoutMs = POLL_TIMEOUT_MS)
+        return res.mapCatching { jsonObject ->
+            val data = jsonObject["data"] ?: throw Exception("Missing data field")
+            json.decodeFromJsonElement<SpeakerStatus>(data)
+        }
+    }
+
+    override suspend fun setSpeaker(mode: Int, autoLearn: Boolean, locked: Boolean): Result<GenericOkResponse> {
+        val payload = """{"cmd":"set_speaker","data":{"mode":$mode,"auto_learn":$autoLearn,"locked":$locked}}"""
+        val res = executeCommand("speaker_saved", payload)
+        return res.mapCatching { jsonObject -> json.decodeFromJsonElement<GenericOkResponse>(jsonObject) }
+    }
+
+    override suspend fun startSpeakerEnroll(): Result<GenericOkResponse> {
+        val res = executeCommand("speaker_enroll", """{"cmd":"spk_enroll"}""")
+        return res.mapCatching { jsonObject -> json.decodeFromJsonElement<GenericOkResponse>(jsonObject) }
+    }
+
+    override suspend fun resetSpeaker(): Result<GenericOkResponse> {
+        val res = executeCommand("speaker_reset", """{"cmd":"spk_reset"}""")
+        return res.mapCatching { jsonObject -> json.decodeFromJsonElement<GenericOkResponse>(jsonObject) }
+    }
+
     override suspend fun resetConfig(): Result<GenericOkResponse> {
         val payload = """{"cmd":"reset_config"}"""
         val res = executeCommand("reset_ok", payload)

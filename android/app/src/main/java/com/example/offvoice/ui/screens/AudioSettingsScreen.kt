@@ -527,6 +527,67 @@ fun AudioSettingsScreen(
             }
         }
 
+        // 4. Voiceprint Lock (Speaker ID + Safe Auto-Learn)
+        val spk by viewModel.speakerStatus.collectAsState()
+        LaunchedEffect(Unit) { viewModel.refreshSpeaker() }
+        var spkMode by remember(spk?.mode) { mutableIntStateOf(spk?.mode ?: 0) }
+        var spkAuto by remember(spk?.autoLearn) { mutableStateOf(spk?.autoLearn ?: true) }
+        var spkLock by remember(spk?.locked) { mutableStateOf(spk?.locked ?: false) }
+
+        Box(
+            modifier = Modifier
+                .fillMaxWidth()
+                .background(crt.surface, RoundedCornerShape(14.dp))
+                .border(1.dp, crt.border, RoundedCornerShape(14.dp))
+                .padding(14.dp)
+        ) {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Text(
+                        text = "4. VOICEPRINT LOCK",
+                        fontSize = 13.sp,
+                        fontFamily = FontFamily.Monospace,
+                        fontWeight = FontWeight.Bold,
+                        color = crt.accent
+                    )
+                    Text(
+                        text = if (spk?.enrolling == true) "SPEAK NOW..."
+                        else if (spk?.enrolled == true) "${spk!!.samples}/${spk!!.targetSamples} · ${if (spk!!.lastScore > 0f) "${(spk!!.lastScore * 100).roundToInt()}%" else "--"}"
+                        else "Guest (${spk?.samples ?: 0}/${spk?.targetSamples ?: 5})",
+                        fontSize = 10.sp,
+                        fontFamily = FontFamily.Monospace,
+                        color = crt.textSoft
+                    )
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth()) {
+                    listOf(0 to "Off (Guest)", 1 to "Medium", 2 to "Strict").forEach { (m, lbl) ->
+                        FilterChip(
+                            selected = spkMode == m,
+                            onClick = { spkMode = m },
+                            label = { Text(lbl, fontSize = 11.sp, fontFamily = FontFamily.Monospace) }
+                        )
+                    }
+                }
+                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Auto-Learn (>=86% match)", fontSize = 12.sp, color = crt.textSoft)
+                    Switch(checked = spkAuto, onCheckedChange = { spkAuto = it })
+                }
+                Row(horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+                    Text("Lock / Freeze Profile", fontSize = 12.sp, color = crt.textSoft)
+                    Switch(checked = spkLock, onCheckedChange = { spkLock = it })
+                }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                    PhosphorButton(text = "Enroll (${spk?.samples ?: 0}/5)", onClick = { viewModel.enrollSpeaker() }, isPrimary = true, modifier = Modifier.weight(1f))
+                    PhosphorButton(text = "Apply", onClick = { viewModel.saveSpeaker(spkMode, spkAuto, spkLock) }, modifier = Modifier.weight(0.8f))
+                    PhosphorButton(text = "Reset", onClick = { viewModel.resetSpeaker() }, modifier = Modifier.weight(0.75f))
+                }
+            }
+        }
+
         // Maintenance Actions
         Row(
             horizontalArrangement = Arrangement.spacedBy(12.dp),

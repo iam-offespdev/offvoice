@@ -324,6 +324,21 @@ data class GenericOkResponse(
     val error: String? = null
 )
 
+@Serializable
+data class SpeakerStatus(
+    val enrolled: Boolean = false,
+    val samples: Int = 0,
+    @SerialName("target_samples") val targetSamples: Int = 5,
+    val mode: Int = 0, // 0=Off(Guest), 1=Medium, 2=Strict
+    val threshold: Float = 0f,
+    @SerialName("auto_learn") val autoLearn: Boolean = true,
+    val locked: Boolean = false,
+    @SerialName("adapt_count") val adaptCount: Int = 0,
+    @SerialName("last_score") val lastScore: Float = 0f,
+    @SerialName("last_ok") val lastOk: Boolean = true,
+    val enrolling: Boolean = false
+)
+
 enum class ConnectionMode {
     WIFI,
     USB

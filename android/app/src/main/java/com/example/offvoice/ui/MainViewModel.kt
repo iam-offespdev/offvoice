@@ -30,6 +30,7 @@ class MainViewModel(
     val ledLoadVersion: StateFlow<Int> = repository.ledLoadVersion
 
     val nodesResponse: StateFlow<NodesResponse?> = repository.nodesResponse
+    val speakerStatus: StateFlow<SpeakerStatus?> = repository.speakerStatus
 
     private val _isLedApplying = MutableStateFlow(false)
     val isLedApplying: StateFlow<Boolean> = _isLedApplying.asStateFlow()
@@ -325,6 +326,42 @@ class MainViewModel(
         viewModelScope.launch {
             repository.fetchNodes().onFailure { err ->
                 _userMessage.value = "Failed to fetch nodes: ${err.localizedMessage}"
+            }
+        }
+    }
+
+    fun refreshSpeaker() {
+        viewModelScope.launch {
+            repository.fetchSpeaker()
+        }
+    }
+
+    fun saveSpeaker(mode: Int, autoLearn: Boolean, locked: Boolean) {
+        viewModelScope.launch {
+            repository.updateSpeaker(mode, autoLearn, locked).onSuccess {
+                _userMessage.value = "Voiceprint lock updated!"
+            }.onFailure { err ->
+                _userMessage.value = "Failed: ${err.localizedMessage}"
+            }
+        }
+    }
+
+    fun enrollSpeaker() {
+        viewModelScope.launch {
+            repository.enrollSpeaker().onSuccess {
+                _userMessage.value = "Speak normally for 2.8 seconds!"
+                kotlinx.coroutines.delay(3100)
+                repository.fetchSpeaker()
+            }.onFailure { err ->
+                _userMessage.value = "Enroll failed: ${err.localizedMessage}"
+            }
+        }
+    }
+
+    fun resetSpeaker() {
+        viewModelScope.launch {
+            repository.resetSpeaker().onSuccess {
+                _userMessage.value = "Voiceprint reset (Guest Mode)"
             }
         }
     }

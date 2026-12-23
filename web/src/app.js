@@ -374,7 +374,7 @@ function setUsbUiConnected(connected) {
   $("usbPill").classList.toggle("ok", connected);
   $("btnUsbConnect").classList.toggle("hidden", connected);
   $("btnUsbDisconnect").classList.toggle("hidden", !connected);
-  ["btnUsbSave", "btnUsbMicTest", "btnUsbAddCmd", "btnUsbExport", "btnUsbImport", "btnUsbReload", "btnUsbReset", "btnUsbReboot", "btnUsbLedPower", "btnUsbLedApply", "btnSceneAdd"].forEach(
+  ["btnUsbSave", "btnUsbMicTest", "btnUsbAddCmd", "btnUsbExport", "btnUsbImport", "btnUsbReload", "btnUsbReset", "btnUsbReboot", "btnUsbLedPower", "btnUsbLedApply", "btnSceneAdd", "btnSpkEnroll", "btnSpkSave", "btnSpkReset", "u_spk_mode", "u_spk_auto", "u_spk_lock"].forEach(
     (id) => ($(id).disabled = !connected)
   );
     if ($("btnUsbConnect")) {}
@@ -1229,7 +1229,40 @@ function handleSerialMessage(msg) {
   } else if (msg.type === "nodes" && msg.data) {
     nodesStatus = msg.data;
     renderNodesView();
+  } else if (msg.type === "speaker" && msg.data) {
+    renderSpeakerStatus(msg.data);
+  } else if (msg.type === "speaker_saved") {
+    toast(msg.ok ? "Voiceprint settings updated!" : "Speaker update failed", msg.ok);
+    serialClient?.send({ cmd: "get_speaker" }).catch(() => {});
+  } else if (msg.type === "speaker_enroll") {
+    toast(msg.ok ? "Enrolling — speak normally for 2.8s!" : "Enroll failed", msg.ok);
+    if ($("spkBadge")) $("spkBadge").textContent = "ENROLLING — SPEAK NOW...";
+    setTimeout(() => serialClient?.send({ cmd: "get_speaker" }).catch(() => {}), 3100);
+  } else if (msg.type === "speaker_reset") {
+    toast(msg.ok ? "Voiceprint cleared (Guest Mode)" : "Reset failed", msg.ok);
+    serialClient?.send({ cmd: "get_speaker" }).catch(() => {});
   }
+}
+
+function renderSpeakerStatus(s) {
+  if (!s) return;
+  const badge = $("spkBadge");
+  const modeNames = ["GUEST (OFF)", "MEDIUM (72%)", "STRICT (82%)"];
+  if (badge) {
+    badge.textContent = s.enrolling
+      ? "ENROLLING — SPEAK NOW..."
+      : s.enrolled
+      ? `ENROLLED (${s.samples}/${s.target_samples}) · ${modeNames[s.mode] || "OFF"}${s.locked ? " · LOCKED" : ""}`
+      : `NOT ENROLLED (${s.samples}/${s.target_samples}) · GUEST`;
+  }
+  if ($("spkMatchTxt")) {
+    const sc = Math.round(Number(s.last_score || 0) * 100);
+    $("spkMatchTxt").textContent = s.enrolled ? `Last: ${sc > 0 ? sc + "%" : "--"} (${s.last_ok ? "OK" : "BLOCKED"}) · Adapted: ${s.adapt_count || 0}` : "Last: --";
+  }
+  if ($("btnSpkEnroll")) $("btnSpkEnroll").textContent = `Enroll Sample (${s.samples || 0}/${s.target_samples || 5})`;
+  if ($("u_spk_mode")) $("u_spk_mode").value = String(s.mode ?? 0);
+  if ($("u_spk_auto")) $("u_spk_auto").value = String(!!s.auto_learn);
+  if ($("u_spk_lock")) $("u_spk_lock").value = String(!!s.locked);
 }
 
 $("btnUsbConnect").addEventListener("click", async () => {
@@ -1253,6 +1286,7 @@ $("btnUsbConnect").addEventListener("click", async () => {
     await client.send({ cmd: "get_config" });
     await client.send({ cmd: "get_led" });
     await client.send({ cmd: "get_nodes" });
+    await client.send({ cmd: "get_speaker" });
     await client.send({ cmd: "get_status" });
     clearInterval(statusTimer);
     statusTimer = setInterval(() => {
@@ -1340,6 +1374,25 @@ $("btnUsbLedApply")?.addEventListener("click", applyUsbLed);
 
 $("btnNodeRefresh")?.addEventListener("click", () => {
   serialClient?.send({ cmd: "get_nodes" }).catch(() => {});
+});
+$("btnSpkEnroll")?.addEventListener("click", () => {
+  if (!serialClient) return;
+  serialClient.send({ cmd: "spk_enroll" }).catch((e) => toast(e.message, false));
+});
+$("btnSpkSave")?.addEventListener("click", () => {
+  if (!serialClient) return;
+  serialClient.send({
+    cmd: "set_speaker",
+    data: {
+      mode: Number($("u_spk_mode")?.value ?? 0),
+      auto_learn: $("u_spk_auto")?.value === "true",
+      locked: $("u_spk_lock")?.value === "true",
+    },
+  }).catch((e) => toast(e.message, false));
+});
+$("btnSpkReset")?.addEventListener("click", () => {
+  if (!serialClient || !confirm("Clear saved voiceprint and return to Guest Mode?")) return;
+  serialClient.send({ cmd: "spk_reset" }).catch((e) => toast(e.message, false));
 });
 $("btnNodeAdd")?.addEventListener("click", () => {
   if (!usbCfg) return;
