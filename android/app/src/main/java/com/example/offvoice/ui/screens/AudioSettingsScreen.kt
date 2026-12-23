@@ -554,10 +554,11 @@ fun AudioSettingsScreen(
                         fontWeight = FontWeight.Bold,
                         color = crt.accent
                     )
+                    val curSpk = spk
                     Text(
-                        text = if (spk?.enrolling == true) "SPEAK NOW..."
-                        else if (spk?.enrolled == true) "${spk!!.samples}/${spk!!.targetSamples} · ${if (spk!!.lastScore > 0f) "${(spk!!.lastScore * 100).roundToInt()}%" else "--"}"
-                        else "Guest (${spk?.samples ?: 0}/${spk?.targetSamples ?: 5})",
+                        text = if (curSpk?.enrolling == true) "SPEAK NOW..."
+                        else if (curSpk != null && curSpk.enrolled) "${curSpk.samples}/${curSpk.targetSamples} · ${if (curSpk.lastScore > 0f) "${(curSpk.lastScore * 100).roundToInt()}%" else "--"}"
+                        else "Guest (${curSpk?.samples ?: 0}/${curSpk?.targetSamples ?: 5})",
                         fontSize = 10.sp,
                         fontFamily = FontFamily.Monospace,
                         color = crt.textSoft

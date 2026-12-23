@@ -229,7 +229,14 @@ static esp_err_t post_speaker_handler(httpd_req_t *req)
     char err_buf[96] = {0};
     esp_err_t err = speaker_id_apply_json(body, err_buf, sizeof(err_buf));
     free(body);
-    return httpd_resp_sendstr(req, err == ESP_OK ? "{\"ok\":true}" : "{\"ok\":false}");
+    cJSON *resp = cJSON_CreateObject();
+    cJSON_AddBoolToObject(resp, "ok", err == ESP_OK);
+    if (err != ESP_OK && err_buf[0]) cJSON_AddStringToObject(resp, "error", err_buf);
+    char *out = cJSON_PrintUnformatted(resp);
+    cJSON_Delete(resp);
+    esp_err_t ret = httpd_resp_sendstr(req, out ? out : "{\"ok\":false}");
+    free(out);
+    return ret;
 }
 
 static esp_err_t post_speaker_enroll_handler(httpd_req_t *req)

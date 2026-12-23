@@ -200,6 +200,8 @@ fun CommandEditorBottomSheet(
                                 if (type == "wled") {
                                     pinText = "-1"
                                     if (numLeds > 300) numLeds = 0
+                                } else if (type == "scene") {
+                                    value = 1
                                 } else if (pinText == "-1") {
                                     pinText = "2"
                                 }

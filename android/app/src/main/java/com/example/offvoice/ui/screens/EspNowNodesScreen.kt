@@ -386,9 +386,9 @@ fun EspNowNodesScreen(
                     val live = liveById[nd.id]
                     val online = live?.online == true
                     val chs = nd.channels.ifEmpty { listOf(NodeChannelConfig(pin = nd.defaultPin, btnPin = -1, label = "Relay 1")) }
-                    val conflicts = findNodeConflicts(chs)
+                    val conflicts = findNodeConflicts(chs, nd.board, nd.masterBtnPin)
                     val statusText = when {
-                        online -> "ONLINE · ${live!!.rssi} dBm · ${live.lastSeenS}s"
+                        live != null && live.online -> "ONLINE · ${live.rssi} dBm · ${live.lastSeenS}s"
                         live != null && live.lastSeenS >= 0 -> "OFFLINE · ${live.lastSeenS}s"
                         else -> "WAITING HEARTBEAT"
                     }
@@ -450,11 +450,12 @@ fun EspNowNodesScreen(
                                         .padding(horizontal = 10.dp, vertical = 6.dp)
                                 ) {
                                     Column(modifier = Modifier.weight(1f)) {
+                                        val isChOn = live != null && live.online && (live.stateMask and (1 shl idx)) != 0
                                         Text(
-                                            text = "CH${idx + 1} · ${ch.label}${if (online) (if ((live!!.stateMask and (1 shl idx)) != 0) " [ON]" else " [OFF]") else ""}",
+                                            text = "CH${idx + 1} · ${ch.label}${if (live != null && live.online) (if (isChOn) " [ON]" else " [OFF]") else ""}",
                                             fontSize = 12.sp,
                                             fontWeight = FontWeight.SemiBold,
-                                            color = if (online && (live!!.stateMask and (1 shl idx)) != 0) crt.accent else crt.text
+                                            color = if (isChOn) crt.accent else crt.text
                                         )
                                         Text(
                                             text = "Relay G${ch.pin}${if (ch.btnPin >= 0) " · Btn G${ch.btnPin}" else " · No Btn"}${if (ch.timerS > 0) " · ${ch.timerS}s" else ""}",

@@ -248,7 +248,9 @@ static void detect_task(void *arg)
 
         // If Voiceprint Enrollment window is active, collect voiced PCM frames
         if (speaker_id_is_enrolling()) {
-            speaker_id_feed_pcm(res->data, (int)(res->data_size / sizeof(int16_t)));
+            if (res->data && res->data_size >= 512) {
+                speaker_id_feed_pcm(res->data, (int)(res->data_size / sizeof(int16_t)));
+            }
             bool e_ok = false;
             int e_n = 0, e_tot = SPK_TARGET_SAMPLES;
             if (speaker_id_poll_enroll(&e_ok, &e_n, &e_tot)) {
@@ -283,7 +285,9 @@ static void detect_task(void *arg)
                 continue;
             }
 
-            speaker_id_feed_pcm(res->data, (int)(res->data_size / sizeof(int16_t)));
+            if (res->data && res->data_size >= 512) {
+                speaker_id_feed_pcm(res->data, (int)(res->data_size / sizeof(int16_t)));
+            }
             esp_mn_state_t mn_state = s_multinet->detect(s_mn_data, res->data);
             if (mn_state == ESP_MN_STATE_DETECTING) {
                 continue;

@@ -313,6 +313,9 @@ void speaker_id_begin_utterance(void)
 void speaker_id_feed_pcm(const int16_t *samples, int count)
 {
     if (!s_lock || !samples || count < FFT_N) return;
+    // Fast-path: skip FFT/MFCC DSP completely when not enrolling and Speaker ID is OFF
+    if (!s_enrolling && (!s_prof.enrolled || s_prof.mode == SPK_MODE_OFF)) return;
+
     // Quick RMS energy VAD gate to ignore silence / fan noise
     double sum_sq = 0.0;
     for (int i = 0; i < FFT_N; i++) {

@@ -91,8 +91,6 @@ let usbLedState = {
 const MAX_COMMANDS = 80;
 const MAX_NODES = 16;
 const MAX_NODE_CH = 8;
-const SAFE_RELAY_PINS = [4, 5, 16, 17, 18, 21, 22, 23];
-const SAFE_BTN_PINS = [13, 14, 19, 25];
 
 function resizeNodeChannels(nd, targetCount) {
   normalizeNode(nd);
@@ -377,7 +375,6 @@ function setUsbUiConnected(connected) {
   ["btnUsbSave", "btnUsbMicTest", "btnUsbAddCmd", "btnUsbExport", "btnUsbImport", "btnUsbReload", "btnUsbReset", "btnUsbReboot", "btnUsbLedPower", "btnUsbLedApply", "btnSceneAdd", "btnSpkEnroll", "btnSpkSave", "btnSpkReset", "u_spk_mode", "u_spk_auto", "u_spk_lock"].forEach(
     (id) => ($(id).disabled = !connected)
   );
-    if ($("btnUsbConnect")) {}
     if ($("btnNodeRefresh")) $("btnNodeRefresh").disabled = !connected;
     if ($("btnNodeAdd")) $("btnNodeAdd").disabled = !connected;
     if ($("btnNodeSave")) $("btnNodeSave").disabled = !connected;
@@ -503,7 +500,11 @@ function renderUsbCommands() {
   );
   list.querySelectorAll("[data-type]").forEach((el) =>
     el.addEventListener("change", () => {
-      usbCfg.commands[+el.dataset.type].action.type = el.value;
+      const idx = +el.dataset.type;
+      usbCfg.commands[idx].action.type = el.value;
+      if (el.value === "scene") {
+        usbCfg.commands[idx].action.value = usbCfg?.scenes?.[0]?.id || 1;
+      }
       renderUsbCommands();
     })
   );
@@ -949,6 +950,7 @@ function renderNodesView() {
 
   if (!nodes.length) {
     grid.innerHTML = `<div class="empty-state surface-card"><p>No ESP-NOW nodes created yet. Click <b>+ Create Node</b> above to add your first wireless room node!</p></div>`;
+    if ($("btnNodeSave")) $("btnNodeSave").disabled = !usbConnected;
   } else {
     grid.innerHTML = nodes
       .map((nd, i) => {

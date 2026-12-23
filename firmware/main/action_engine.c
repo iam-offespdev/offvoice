@@ -448,6 +448,8 @@ esp_err_t action_engine_test_json(const char *action_json, char *err_buf, size_t
     return err;
 }
 
+static volatile bool s_chime_busy = false;
+
 static void chime_task(void *arg)
 {
     int packed = (int)(intptr_t)arg;
@@ -470,6 +472,7 @@ static void chime_task(void *arg)
         b.freq_hz = 620; b.duration_ms = 110;
         action_engine_execute(&b);
     }
+    s_chime_busy = false;
     vTaskDelete(NULL);
 }
 
@@ -479,8 +482,12 @@ void action_engine_chime(int pattern)
     bool en = false;
     config_store_get_buzzer(&bpin, &en);
     if (!en || bpin < 0 || !config_store_is_safe_gpio(bpin)) return;
+    if (s_chime_busy) return;
+    s_chime_busy = true;
     int packed = ((bpin & 0xFF) << 8) | (pattern & 0xFF);
-    xTaskCreate(chime_task, "vs_chime", 3072, (void *)(intptr_t)packed, 3, NULL);
+    if (xTaskCreate(chime_task, "vs_chime", 3072, (void *)(intptr_t)packed, 3, NULL) != pdPASS) {
+        s_chime_busy = false;
+    }
 }
 
 void action_engine_status_feedback(int mode)

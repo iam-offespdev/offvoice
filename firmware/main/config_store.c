@@ -809,10 +809,18 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                     memset(&st, 0, sizeof(st));
                     cJSON *f;
                     st.node_id = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "node_id")) ? f->valueint : 0;
+                    if (st.node_id < -1) st.node_id = -1;
                     st.pin = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "pin")) ? f->valueint : 4;
+                    if (st.pin < 0) st.pin = 0;
+                    if (st.pin > 48) st.pin = 48;
                     st.op = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "op")) ? f->valueint : 0;
+                    if (st.op < 0 || st.op > 8) st.op = 0;
                     st.val = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "val")) ? f->valueint : 0;
+                    if (st.val < 0) st.val = 0;
+                    if (st.val > 10000) st.val = 10000;
                     st.dur = cJSON_IsNumber(f = cJSON_GetObjectItem(sto, "dur")) ? f->valueint : 200;
+                    if (st.dur < 20) st.dur = 20;
+                    if (st.dur > 10000) st.dur = 10000;
                     sc.steps[sc.step_count++] = st;
                 }
             }
