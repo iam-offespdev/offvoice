@@ -9,7 +9,14 @@
 #include "nvs.h"
 #include "nvs_flash.h"
 #include "esp_log.h"
+#include "esp_heap_caps.h"
 #include "esp_mac.h"
+
+static vs_config_t *alloc_cfg_psram(void)
+{
+    vs_config_t *p = (vs_config_t *)heap_caps_calloc(1, sizeof(vs_config_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    return p ? p : (vs_config_t *)calloc(1, sizeof(vs_config_t));
+}
 
 static const char *TAG = "CFG_STORE";
 static const char *NVS_NS = "voicestudio";
@@ -104,11 +111,12 @@ static void load_defaults(vs_config_t *c)
     c->mic_bclk = 4;
     c->mic_ws = 5;
     c->mic_din = 6;
-    c->mic_gain_pct = 200;
+    c->mic_gain_pct = 150;
 
     c->listen_timeout_ms = 6000;
     c->min_prob = 0.20f;
     c->continuous = true;
+    c->wake_mode = 0; // DET_MODE_90 (Sensitive)
     c->status_led_pin = 48;
     safe_copy(c->status_led_type, sizeof(c->status_led_type), "ws2812");
 
@@ -144,7 +152,7 @@ static void load_defaults(vs_config_t *c)
     add_default_cmd(c, 17, "party mode",         "wled",        -1, 220, 0,   2000, 200, 255, 0,   180, 0, 14, 180, 200, true);
 }
 
-static cJSON *config_to_cjson(const vs_config_t *c)
+static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
 {
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "device_name", c->device_name);
@@ -165,6 +173,7 @@ static cJSON *config_to_cjson(const vs_config_t *c)
     cJSON_AddNumberToObject(sr, "listen_timeout_ms", c->listen_timeout_ms);
     cJSON_AddNumberToObject(sr, "min_prob", c->min_prob);
     cJSON_AddBoolToObject(sr, "continuous", c->continuous);
+    cJSON_AddNumberToObject(sr, "wake_mode", c->wake_mode);
     cJSON_AddNumberToObject(sr, "status_led_pin", c->status_led_pin);
     cJSON_AddStringToObject(sr, "status_led_type", c->status_led_type);
 
@@ -190,24 +199,61 @@ static cJSON *config_to_cjson(const vs_config_t *c)
         cJSON_AddBoolToObject(obj, "enabled", cmd->enabled);
 
         cJSON *act = cJSON_AddObjectToObject(obj, "action");
-        cJSON_AddStringToObject(act, "type", cmd->action.type);
-        cJSON_AddNumberToObject(act, "pin", cmd->action.pin);
-        cJSON_AddNumberToObject(act, "value", cmd->action.value);
-        cJSON_AddNumberToObject(act, "angle", cmd->action.angle);
-        cJSON_AddNumberToObject(act, "freq_hz", cmd->action.freq_hz);
-        cJSON_AddNumberToObject(act, "duration_ms", cmd->action.duration_ms);
-        cJSON_AddNumberToObject(act, "r", cmd->action.r);
-        cJSON_AddNumberToObject(act, "g", cmd->action.g);
-        cJSON_AddNumberToObject(act, "b", cmd->action.b);
-        cJSON_AddNumberToObject(act, "num_leds", cmd->action.num_leds);
-        cJSON_AddNumberToObject(act, "effect", cmd->action.effect);
-        cJSON_AddNumberToObject(act, "speed", cmd->action.speed);
-        cJSON_AddNumberToObject(act, "intensity", cmd->action.intensity);
-        cJSON_AddBoolToObject(act, "music_sync", cmd->action.music_sync);
-
+        const char *t = cmd->action.type;
+        cJSON_AddStringToObject(act, "type", t);
+        if (!slim) {
+            cJSON_AddNumberToObject(act, "pin", cmd->action.pin);
+            cJSON_AddNumberToObject(act, "value", cmd->action.value);
+            cJSON_AddNumberToObject(act, "angle", cmd->action.angle);
+            cJSON_AddNumberToObject(act, "freq_hz", cmd->action.freq_hz);
+            cJSON_AddNumberToObject(act, "duration_ms", cmd->action.duration_ms);
+            cJSON_AddNumberToObject(act, "r", cmd->action.r);
+            cJSON_AddNumberToObject(act, "g", cmd->action.g);
+            cJSON_AddNumberToObject(act, "b", cmd->action.b);
+            cJSON_AddNumberToObject(act, "num_leds", cmd->action.num_leds);
+            cJSON_AddNumberToObject(act, "effect", cmd->action.effect);
+            cJSON_AddNumberToObject(act, "speed", cmd->action.speed);
+            cJSON_AddNumberToObject(act, "intensity", cmd->action.intensity);
+            cJSON_AddBoolToObject(act, "music_sync", cmd->action.music_sync);
+        } else {
+            // Slim NVS format: only persist fields used by this action type (~60% smaller!)
+            if (strcmp(t, "log_only") != 0) {
+                cJSON_AddNumberToObject(act, "pin", cmd->action.pin);
+            }
+            if (strcmp(t, "pwm") == 0) {
+                cJSON_AddNumberToObject(act, "value", cmd->action.value);
+            } else if (strcmp(t, "servo") == 0) {
+                cJSON_AddNumberToObject(act, "angle", cmd->action.angle);
+            } else if (strcmp(t, "gpio_pulse") == 0) {
+                cJSON_AddNumberToObject(act, "duration_ms", cmd->action.duration_ms);
+            } else if (strcmp(t, "buzzer") == 0) {
+                cJSON_AddNumberToObject(act, "freq_hz", cmd->action.freq_hz);
+                cJSON_AddNumberToObject(act, "duration_ms", cmd->action.duration_ms);
+            } else if (strcmp(t, "rgb") == 0) {
+                cJSON_AddNumberToObject(act, "r", cmd->action.r);
+                cJSON_AddNumberToObject(act, "g", cmd->action.g);
+                cJSON_AddNumberToObject(act, "b", cmd->action.b);
+                cJSON_AddNumberToObject(act, "num_leds", cmd->action.num_leds);
+            } else if (strcmp(t, "wled") == 0) {
+                cJSON_AddNumberToObject(act, "value", cmd->action.value);
+                cJSON_AddNumberToObject(act, "r", cmd->action.r);
+                cJSON_AddNumberToObject(act, "g", cmd->action.g);
+                cJSON_AddNumberToObject(act, "b", cmd->action.b);
+                cJSON_AddNumberToObject(act, "num_leds", cmd->action.num_leds);
+                cJSON_AddNumberToObject(act, "effect", cmd->action.effect);
+                cJSON_AddNumberToObject(act, "speed", cmd->action.speed);
+                cJSON_AddNumberToObject(act, "intensity", cmd->action.intensity);
+                cJSON_AddBoolToObject(act, "music_sync", cmd->action.music_sync);
+            }
+        }
         cJSON_AddItemToArray(cmds, obj);
     }
     return root;
+}
+
+static cJSON *config_to_cjson(const vs_config_t *c)
+{
+    return config_to_cjson_impl(c, true);
 }
 
 static bool parse_action_obj(cJSON *act, vs_action_t *out, char *err_buf, size_t err_len)
@@ -404,6 +450,12 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
         if (cJSON_IsBool(item)) {
             out->continuous = cJSON_IsTrue(item);
         }
+        item = cJSON_GetObjectItem(sr, "wake_mode");
+        if (cJSON_IsNumber(item)) {
+            int wm = item->valueint == 1 ? 1 : 0;
+            if (out->wake_mode != wm) reboot = true;
+            out->wake_mode = wm;
+        }
         item = cJSON_GetObjectItem(sr, "status_led_pin");
         if (cJSON_IsNumber(item)) {
             if (item->valueint == -1 || config_store_is_safe_gpio(item->valueint)) {
@@ -562,11 +614,12 @@ esp_err_t config_store_init(void)
         size_t len = 0;
 
         // 1) Try new multi-page blob key first
-        if (nvs_get_blob(h, NVS_KEY_BLOB, NULL, &len) == ESP_OK && len > 2 && len < 16384) {
-            char *buf = (char *)malloc(len + 1);
+        if (nvs_get_blob(h, NVS_KEY_BLOB, NULL, &len) == ESP_OK && len > 2 && len < 32768) {
+            char *buf = (char *)heap_caps_malloc(len + 1, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+            if (!buf) buf = (char *)malloc(len + 1);
             if (buf && nvs_get_blob(h, NVS_KEY_BLOB, buf, &len) == ESP_OK) {
                 buf[len] = '\0';
-                vs_config_t *parsed = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+                vs_config_t *parsed = alloc_cfg_psram();
                 char err_buf[128] = {0};
                 if (parsed && parse_config_json(buf, &s_cfg, parsed, NULL, err_buf, sizeof(err_buf))) {
                     s_cfg = *parsed;
@@ -586,7 +639,7 @@ esp_err_t config_store_init(void)
             if (nvs_get_str(h, NVS_KEY, NULL, &len) == ESP_OK && len > 2 && len < 16384) {
                 char *buf = (char *)malloc(len);
                 if (buf && nvs_get_str(h, NVS_KEY, buf, &len) == ESP_OK) {
-                    vs_config_t *parsed = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+                    vs_config_t *parsed = alloc_cfg_psram();
                     char err_buf[128] = {0};
                     if (parsed && parse_config_json(buf, &s_cfg, parsed, NULL, err_buf, sizeof(err_buf))) {
                         s_cfg = *parsed;
@@ -647,7 +700,7 @@ esp_err_t config_store_save_from_json_str(const char *json_str, bool *out_reboot
         err_buf_len = sizeof(local_err);
     }
 
-    vs_config_t *next_cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+    vs_config_t *next_cfg = alloc_cfg_psram();
     if (!next_cfg) {
         snprintf(err_buf, err_buf_len, "out of memory");
         return ESP_ERR_NO_MEM;

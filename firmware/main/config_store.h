@@ -9,7 +9,7 @@
 extern "C" {
 #endif
 
-#define VS_MAX_COMMANDS 32
+#define VS_MAX_COMMANDS 80
 #define VS_MAX_PHRASE_LEN 64
 
 typedef struct {
@@ -49,6 +49,7 @@ typedef struct {
     int listen_timeout_ms;
     float min_prob;
     bool continuous;
+    int wake_mode;            // 0 = DET_MODE_90 (Sensitive), 1 = DET_MODE_95 (Strict)
     int status_led_pin;
     char status_led_type[16]; // "ws2812", "gpio", "none"
     int led_pin;

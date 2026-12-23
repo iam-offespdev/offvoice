@@ -193,7 +193,7 @@ fun LiveEventsScreen(
                 // Wi-Fi Events Feed
                 if (filteredEvents.isEmpty()) {
                     Text(
-                        text = "No events logged. Say 'Hi ESP' to wake the device!",
+                        text = "No events logged. Say 'Alexa' to wake the device!",
                         fontSize = 12.sp,
                         fontFamily = FontFamily.Monospace,
                         color = crt.muted,

@@ -7,7 +7,6 @@
 #include "esp_netif.h"
 #include "esp_wifi.h"
 #include "esp_timer.h"
-#include "esp_ota_ops.h"
 #include "esp_log.h"
 
 #include "config_store.h"
@@ -198,17 +197,5 @@ void app_main(void)
 
     ESP_ERROR_CHECK(sr_engine_start(on_sr_event));
 
-    // Confirm OTA firmware boot so bootloader cancels automatic rollback
-    const esp_partition_t *running = esp_ota_get_running_partition();
-    if (running) {
-        esp_ota_img_states_t ota_state;
-        if (esp_ota_get_state_partition(running, &ota_state) == ESP_OK &&
-            ota_state == ESP_OTA_IMG_PENDING_VERIFY) {
-            if (esp_ota_mark_app_valid_cancel_rollback() == ESP_OK) {
-                ESP_LOGI(TAG, "OTA image verified & marked valid (%s)", running->label);
-            }
-        }
-    }
-
-    ESP_LOGI(TAG, "=== Voice Studio ready! Say 'Hi ESP' ===");
+    ESP_LOGI(TAG, "=== OffVoice ready! Say 'Alexa' ===");
 }

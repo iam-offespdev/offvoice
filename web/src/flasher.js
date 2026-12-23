@@ -20,7 +20,8 @@ async function loadEsptool() {
 }
 
 async function fetchBinaryString(url) {
-  const res = await fetch(url);
+  const sep = url.includes("?") ? "&" : "?";
+  const res = await fetch(url + sep + "t=" + Date.now(), { cache: "no-store" });
   if (!res.ok) throw new Error(`Failed to fetch ${url} (HTTP ${res.status})`);
   const bytes = new Uint8Array(await res.arrayBuffer());
   let str = "";

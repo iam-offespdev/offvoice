@@ -27,9 +27,7 @@ import okhttp3.OkHttpClient
 import okhttp3.Request
 import okhttp3.RequestBody.Companion.toRequestBody
 import okhttp3.Response
-import okio.BufferedSink
 import java.io.IOException
-import java.io.InputStream
 import java.net.InetAddress
 import java.net.Proxy
 import java.net.Socket
@@ -242,13 +240,6 @@ class WifiTransport(
         .callTimeout(10000, TimeUnit.MILLISECONDS)
         .build()
 
-    // Generous write/read timeouts for streaming 2MB+ OTA firmware images over Wi-Fi
-    private val otaClient = commandClient.newBuilder()
-        .writeTimeout(60, TimeUnit.SECONDS)
-        .readTimeout(60, TimeUnit.SECONDS)
-        .callTimeout(120, TimeUnit.SECONDS)
-        .build()
-
     private val _connectionState = MutableStateFlow(false)
     override val connectionState: Flow<Boolean> = _connectionState.asStateFlow()
 
@@ -419,45 +410,4 @@ class WifiTransport(
             val body = executeCancellable(commandClient, request)
             json.decodeFromString<GenericOkResponse>(body)
         }
-
-    suspend fun getOtaInfo(): Result<OtaInfo> =
-        runNetworkCall("GET /api/ota") {
-            val request = buildRequest("${getBaseUrl()}/api/ota").get().build()
-            val body = executeCancellable(commandClient, request)
-            json.decodeFromString<OtaInfo>(body)
-        }
-
-    suspend fun uploadOtaFirmware(
-        openStream: () -> InputStream?,
-        totalBytes: Long,
-        onProgress: (Float) -> Unit
-    ): Result<OtaUploadResponse> = runNetworkCall("POST /api/ota") {
-        val streamBody = object : okhttp3.RequestBody() {
-            override fun contentType() = "application/octet-stream".toMediaType()
-            override fun contentLength() = totalBytes
-
-            override fun writeTo(sink: BufferedSink) {
-                val input = openStream() ?: throw IOException("Unable to open firmware file")
-                input.use { stream ->
-                    val buffer = ByteArray(4096)
-                    var sent = 0L
-                    while (true) {
-                        val read = stream.read(buffer)
-                        if (read == -1) break
-                        sink.write(buffer, 0, read)
-                        sent += read
-                        if (totalBytes > 0L) {
-                            onProgress((sent.toFloat() / totalBytes).coerceIn(0f, 1f))
-                        }
-                    }
-                    sink.flush()
-                }
-            }
-        }
-        val request = buildRequest("${getBaseUrl()}/api/ota")
-            .post(streamBody)
-            .build()
-        val body = executeCancellable(otaClient, request)
-        json.decodeFromString<OtaUploadResponse>(body)
-    }
 }

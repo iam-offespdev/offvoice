@@ -97,6 +97,7 @@ fun AudioSettingsScreen(
     var listenTimeoutMs by remember(configLoadVersion) { mutableIntStateOf(currentConfig.sr.listenTimeoutMs) }
     var minProb by remember(configLoadVersion) { mutableFloatStateOf(currentConfig.sr.minProb) }
     var continuous by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.continuous) }
+    var wakeMode by remember(configLoadVersion) { mutableIntStateOf(currentConfig.sr.wakeMode) }
 
     var statusLedPinText by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.statusLedPin.toString()) }
     var statusLedType by remember(configLoadVersion) { mutableStateOf(currentConfig.sr.statusLedType) }
@@ -115,6 +116,7 @@ fun AudioSettingsScreen(
             listenTimeoutMs = listenTimeoutMs,
             minProb = (minProb * 100).roundToInt() / 100f,
             continuous = continuous,
+            wakeMode = wakeMode,
             statusLedPin = if (statusLedPin == -2) -1 else statusLedPin,
             statusLedType = statusLedType
         )
@@ -356,6 +358,33 @@ fun AudioSettingsScreen(
                     steps = 93,
                     colors = SliderDefaults.colors(thumbColor = crt.accent, activeTrackColor = crt.accent)
                 )
+
+                // Wake Sensitivity Toggle (Requires Reboot)
+                Text(text = "WAKE WORD: ALEXA (SENSITIVITY)", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    PhosphorButton(
+                        text = "Sensitive (90)",
+                        onClick = {
+                            wakeMode = 0
+                            updateCurrent()
+                        },
+                        isPrimary = wakeMode == 0,
+                        modifier = Modifier.weight(1f)
+                    )
+                    PhosphorButton(
+                        text = "Strict (95)",
+                        onClick = {
+                            wakeMode = 1
+                            updateCurrent()
+                        },
+                        isPrimary = wakeMode == 1,
+                        modifier = Modifier.weight(1f)
+                    )
+                }
 
                 // Continuous Listening Switch
                 Row(

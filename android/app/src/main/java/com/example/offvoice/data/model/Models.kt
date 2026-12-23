@@ -8,7 +8,7 @@ data class StatusResponse(
     @SerialName("fw_version") val fwVersion: String = "1.0.0",
     val listening: Boolean = false,
     @SerialName("mic_rms") val micRms: Float = 0f,
-    val wakenet: String = "wn9_hiesp",
+    val wakenet: String = "wn9_alexa",
     val multinet: String = "mn7_en",
     @SerialName("active_commands") val activeCommands: Int = 0,
     @SerialName("last_command") val lastCommand: String = "",
@@ -218,6 +218,7 @@ data class SrConfig(
     @SerialName("listen_timeout_ms") val listenTimeoutMs: Int = 6000,
     @SerialName("min_prob") val minProb: Float = 0.20f,
     val continuous: Boolean = true,
+    @SerialName("wake_mode") val wakeMode: Int = 0,
     @SerialName("status_led_pin") val statusLedPin: Int = 48,
     @SerialName("status_led_type") val statusLedType: String = "ws2812" // ws2812, gpio, none
 )
@@ -237,24 +238,6 @@ data class GenericOkResponse(
     val ok: Boolean = false,
     @SerialName("reboot_required") val rebootRequired: Boolean = false,
     val rebooting: Boolean = false,
-    val error: String? = null
-)
-
-@Serializable
-data class OtaInfo(
-    val supported: Boolean = false,
-    @SerialName("fw_version") val fwVersion: String = "1.0.0",
-    @SerialName("running_partition") val runningPartition: String = "unknown",
-    @SerialName("next_partition") val nextPartition: String = "",
-    @SerialName("max_size") val maxSize: Long = 0L
-)
-
-@Serializable
-data class OtaUploadResponse(
-    val ok: Boolean = false,
-    val rebooting: Boolean = false,
-    val partition: String = "",
-    val bytes: Long = 0L,
     val error: String? = null
 )
 

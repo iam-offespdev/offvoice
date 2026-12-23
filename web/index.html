@@ -80,7 +80,7 @@
           </div>
           <div class="spec-grid mono">
             <div><span class="sk">ENGINE</span><span class="sv">ESP-SR v2</span></div>
-            <div><span class="sk">WAKE</span><span class="sv">wn9_hiesp</span></div>
+            <div><span class="sk">WAKE</span><span class="sv">wn9_alexa</span></div>
             <div><span class="sk">MODEL</span><span class="sv">mn7_en</span></div>
             <div><span class="sk">TARGET</span><span class="sv">ESP32-S3</span></div>
           </div>
@@ -265,7 +265,7 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
             <div class="row-between commands-head">
               <div>
                 <div class="card-label mono">CUSTOM VOICE COMMANDS</div>
-                <div class="card-subtext">English phrases compiled on-device via flite_g2p &amp; MultiNet7 (max 32)</div>
+                <div class="card-subtext">English phrases compiled on-device via flite_g2p &amp; MultiNet7 (max 80)</div>
               </div>
               <div class="inline-actions">
                 <button id="btnUsbAddCmd" class="btn primary btn-sm" disabled>+ Add Command</button>
@@ -315,6 +315,13 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
                 <div>
                   <label>Continuous Mode</label>
                   <select id="u_cont"><option value="true">Enabled</option><option value="false">Single Command</option></select>
+                </div>
+                <div>
+                  <label>Wake Sensitivity (Reboot)</label>
+                  <select id="u_wmode">
+                    <option value="0">Sensitive (DET_MODE_90)</option>
+                    <option value="1">Strict (DET_MODE_95)</option>
+                  </select>
                 </div>
               </div>
 
@@ -421,33 +428,6 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
                 <button id="btnOpenLan" class="btn primary">Launch</button>
               </div>
             </div>
-          </div>
-
-          <div class="surface-card" style="margin-top:16px">
-            <div class="row-between" style="margin-bottom:12px">
-              <div>
-                <div class="card-label mono">WI-FI OTA FIRMWARE UPDATE</div>
-                <div class="card-subtext">Push <code>esp_voice_studio.bin</code> directly to an ESP32-S3 over Wi-Fi (dual-slot OTA with auto-rollback).</div>
-              </div>
-              <span id="webOtaBadge" class="badge-subtle mono">IDLE</span>
-            </div>
-            <div class="fields-grid">
-              <div>
-                <label for="otaHostInput">Device IP / URL</label>
-                <input id="otaHostInput" value="http://192.168.4.1" placeholder="http://192.168.1.45" />
-              </div>
-              <div>
-                <label for="otaBinInput">App Binary (esp_voice_studio.bin)</label>
-                <input id="otaBinInput" type="file" accept=".bin" />
-              </div>
-            </div>
-            <div class="inline-actions" style="margin-top:12px">
-              <button id="btnWebOtaCheck" class="btn ghost btn-sm">Check OTA Slot</button>
-              <button id="btnWebOtaUpload" class="btn primary btn-sm">Upload &amp; Flash OTA</button>
-              <a class="btn ghost btn-sm" href="./firmware/esp_voice_studio.bin" download="esp_voice_studio.bin">Download Latest App .bin</a>
-            </div>
-            <div class="progress-bar" style="margin-top:12px"><div id="webOtaFill" class="progress-fill"></div></div>
-            <div id="webOtaStatus" class="card-subtext mono" style="margin-top:6px">Ready. Remember: upload <b>esp_voice_studio.bin</b> (app only), NOT merged.bin.</div>
           </div>
 
           <div class="surface-card apk-banner">

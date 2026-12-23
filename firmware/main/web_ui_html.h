@@ -112,7 +112,7 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
         <div class="spec-h mono"><span>RUNTIME</span><span class="spec-b">OFFLINE</span></div>
         <div class="spec-g mono">
           <div><span class="sk">ENGINE</span><span class="sv">ESP-SR v2</span></div>
-          <div><span class="sk">WAKE</span><span class="sv">wn9_hiesp</span></div>
+          <div><span class="sk">WAKE</span><span class="sv">wn9_alexa</span></div>
           <div><span class="sk">MODEL</span><span class="sv">mn7_en</span></div>
           <div><span class="sk">TARGET</span><span class="sv">ESP32-S3</span></div>
         </div>
@@ -165,7 +165,7 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
       <div id="tab-cmds" class="panel active">
         <div class="card">
           <div class="rb">
-            <div><div class="clbl mono">CUSTOM VOICE COMMANDS</div><div class="csub">Say "Hi ESP" then speak any phrase below (max 32, live reload)</div></div>
+            <div><div class="clbl mono">CUSTOM VOICE COMMANDS</div><div class="csub">Say "Alexa" then speak any phrase below (max 80, live reload)</div></div>
             <div class="row">
               <button class="btn pri sm" onclick="addCmd()">+ Add Command</button>
               <button class="btn gh sm" onclick="loadConfig()">Reload</button>
@@ -193,6 +193,7 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
             <div><label>Timeout (ms)</label><input id="f_timeout" type="number" min="2000" max="20000"></div>
             <div><label>Min Confidence</label><input id="f_prob" type="number" step="0.01" min="0.05" max="0.99"></div>
             <div><label>Continuous Mode</label><select id="f_cont"><option value="true">Enabled</option><option value="false">Single Command</option></select></div>
+            <div><label>Wake Mode (Reboot)</label><select id="f_wmode"><option value="0">Sensitive (90)</option><option value="1">Strict (95)</option></select></div>
           </div>
           <div class="gt mono">STATUS INDICATOR</div>
           <div class="fg">
@@ -261,26 +262,13 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
           </div>
           <div class="hint">Avoid GPIOs 26&ndash;37. Click <b>Save &amp; Apply Live</b> in header to persist LED strip config across reboots.</div>
         </div>
-        <div class="card" style="margin-top:16px">
-          <div class="rb" style="margin-bottom:10px">
-            <div><div class="ct mono">OTA FIRMWARE UPDATE</div><div class="hint" style="margin:2px 0 0">Upload <code>esp_voice_studio.bin</code> over Wi-Fi (no USB cable needed). Auto-rollback enabled.</div></div>
-            <span id="otaBadge" class="pill mono">Checking...</span>
-          </div>
-          <div id="otaInfo" class="hint mono" style="margin:0 0 10px">Partition: -</div>
-          <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
-            <input id="otaFile" type="file" accept=".bin" style="max-width:300px">
-            <button id="otaBtn" class="btn pr" onclick="uploadOta()">Upload &amp; Flash OTA</button>
-          </div>
-          <div class="bar" style="margin-top:10px;height:8px"><div id="otaFill"></div></div>
-          <div id="otaMsg" class="hint mono" style="margin-top:6px"></div>
-        </div>
       </div>
     </div>
   </div>
 </div>
 <div id="toast" class="toast"></div>
 <script>
-let cfg=null;const MAX_C=32;
+let cfg=null;const MAX_C=80;
 const micBuf=new Array(60).fill(0);let micPk=0;
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
@@ -352,7 +340,7 @@ function updAct(i,k,v){if(v!=='')cfg.commands[i].action[k]=Number(v)}
 function updColor(i,hex){cfg.commands[i].action.r=parseInt(hex.slice(1,3),16)||0;cfg.commands[i].action.g=parseInt(hex.slice(3,5),16)||0;cfg.commands[i].action.b=parseInt(hex.slice(5,7),16)||0}
 function addCmd(){
   if(!cfg)return;
-  if((cfg.commands||[]).length>=MAX_C){toast('Maximum 32 commands allowed',false);return}
+  if((cfg.commands||[]).length>=MAX_C){toast('Maximum 80 commands allowed',false);return}
   const mx=(cfg.commands||[]).reduce((m,c)=>Math.max(m,c.id||0),0);
   cfg.commands.push({id:mx+1,phrase:'new command',enabled:true,action:{type:'gpio_toggle',pin:2,value:100,angle:90,freq_hz:2000,duration_ms:250,r:0,g:255,b:0,num_leds:1,effect:0,speed:128,intensity:128,music_sync:false}});
   renderCmds();
@@ -384,7 +372,7 @@ function fillForms(){
   $('f_dev').value=cfg.device_name||'';
   $('f_bclk').value=cfg.mic.bclk;$('f_ws').value=cfg.mic.ws;$('f_din').value=cfg.mic.din;$('f_gain').value=cfg.mic.gain_pct;
   $('f_timeout').value=cfg.sr.listen_timeout_ms;$('f_prob').value=cfg.sr.min_prob;
-  $('f_cont').value=String(cfg.sr.continuous);$('f_sled').value=cfg.sr.status_led_pin;$('f_stype').value=cfg.sr.status_led_type;
+  $('f_cont').value=String(cfg.sr.continuous);if($('f_wmode'))$('f_wmode').value=String(cfg.sr.wake_mode??0);$('f_sled').value=cfg.sr.status_led_pin;$('f_stype').value=cfg.sr.status_led_type;
   $('f_ap_ssid').value=cfg.wifi.ap_ssid||'';$('f_ap_pass').value=cfg.wifi.ap_pass||'';
   $('f_sta_ssid').value=cfg.wifi.sta_ssid||'';$('f_sta_pass').value=cfg.wifi.sta_pass||'';
   if(cfg.led)fillLedForm(Object.assign({},cfg.led,{power:ledState.power}));
@@ -393,7 +381,7 @@ function fillForms(){
 function collectForms(){
   cfg.device_name=$('f_dev').value.trim()||'OffVoice S3';
   cfg.mic={bclk:+$('f_bclk').value,ws:+$('f_ws').value,din:+$('f_din').value,gain_pct:+$('f_gain').value};
-  cfg.sr={listen_timeout_ms:+$('f_timeout').value,min_prob:+$('f_prob').value,continuous:$('f_cont').value==='true',status_led_pin:+$('f_sled').value,status_led_type:$('f_stype').value};
+  cfg.sr={listen_timeout_ms:+$('f_timeout').value,min_prob:+$('f_prob').value,continuous:$('f_cont').value==='true',wake_mode:$('f_wmode')?+$('f_wmode').value:0,status_led_pin:+$('f_sled').value,status_led_type:$('f_stype').value};
   cfg.wifi={ap_ssid:$('f_ap_ssid').value.trim(),ap_pass:$('f_ap_pass').value,sta_ssid:$('f_sta_ssid').value.trim(),sta_pass:$('f_sta_pass').value};
   const hex=$('l_col').value||'#00ff88';
   cfg.led={pin:+$('l_pin').value,num_leds:+$('l_num').value,brightness:+$('l_bri').value,effect:+$('l_fx').value,speed:+$('l_spd').value,intensity:+$('l_int').value,r:parseInt(hex.slice(1,3),16)||0,g:parseInt(hex.slice(3,5),16)||0,b:parseInt(hex.slice(5,7),16)||0,music_sync:$('l_ms').value==='true',music_gain:+$('l_mg').value};
@@ -433,7 +421,7 @@ async function pollStatus(){
     $('stIp').textContent=s.sta_ip?s.sta_ip:s.ap_ip;
     $('stMem').textContent=(s.free_psram/1048576).toFixed(1)+' MB';
     const b=$('stateBadge');
-    if(s.listening){b.textContent='Listening...';b.className='pill mono listen'}else{b.textContent='Ready ("Hi ESP")';b.className='pill mono on'}
+    if(s.listening){b.textContent='Listening...';b.className='pill mono listen'}else{b.textContent='Ready ("Alexa")';b.className='pill mono on'}
     const eb=$('errBanner');
     if(s.reload_errors&&s.reload_errors.length){eb.style.display='block';eb.textContent='Unrecognized phrases skipped by G2P: '+s.reload_errors.join(', ')}else eb.style.display='none';
   }catch(e){$('stateBadge').textContent='Offline';$('stateBadge').className='pill mono'}
@@ -444,43 +432,7 @@ async function pollEvents(){
     $('evList').innerHTML=arr.map(e=>`<div class="ev ${esc(e.kind)}"><div><span class="k">${esc(e.kind)}</span><b>${esc(e.text||'')}</b></div><div class="mono" style="font-size:11px;color:var(--mu)">${e.prob?Math.round(e.prob*100)+'% ':''}${Math.round(e.ts_ms/1000)}s</div></div>`).join('')||'<div class="hint">No events yet.</div>';
   }catch(e){}
 }
-async function loadOta(){
-  try{
-    const r=await fetch('/api/ota');const d=await r.json();
-    const b=$('otaBadge'),info=$('otaInfo'),btn=$('otaBtn');
-    if(d.supported){
-      b.textContent='OTA Ready';b.className='pill mono on';
-      info.textContent=`Running: ${d.running_partition} | Target: ${d.next_partition} | Max: ${(d.max_size/1048576).toFixed(1)} MB | FW v${d.fw_version}`;
-      if(btn)btn.disabled=false;
-    }else{
-      b.textContent='USB Reflash Needed';b.className='pill mono listen';
-      info.textContent='Device uses non-OTA partition table. Flash once via USB Web Flasher to enable OTA.';
-      if(btn)btn.disabled=true;
-    }
-  }catch(e){}
-}
-function uploadOta(){
-  const inp=$('otaFile'),f=inp&&inp.files?inp.files[0]:null;
-  if(!f){toast('Select esp_voice_studio.bin first',false);return}
-  if(/merged/i.test(f.name)){toast('Upload esp_voice_studio.bin, NOT merged.bin!',false);return}
-  if(!confirm(`Flash ${f.name} (${Math.round(f.size/1024)} KB) over Wi-Fi OTA and reboot?`))return;
-  const btn=$('otaBtn'),fill=$('otaFill'),msg=$('otaMsg');
-  btn.disabled=true;fill.style.width='0%';msg.textContent='Uploading firmware...';
-  const xhr=new XMLHttpRequest();
-  xhr.open('POST','/api/ota',true);
-  xhr.setRequestHeader('Content-Type','application/octet-stream');
-  xhr.upload.onprogress=e=>{if(e.lengthComputable){const p=Math.round(e.loaded*100/e.total);fill.style.width=p+'%';msg.textContent=`Uploading: ${p}% (${Math.round(e.loaded/1024)}/${Math.round(e.total/1024)} KB)`}};
-  xhr.onload=()=>{
-    try{
-      const d=JSON.parse(xhr.responseText);
-      if(d.ok){fill.style.width='100%';msg.textContent=`Success! Written to ${d.partition}. Rebooting... reloading in 8s`;toast('OTA update complete! Rebooting...');setTimeout(()=>location.reload(),8000)}
-      else{msg.textContent='Error: '+(d.error||'OTA failed');toast('OTA failed',false);btn.disabled=false}
-    }catch(e){msg.textContent='Invalid response from device';btn.disabled=false}
-  };
-  xhr.onerror=()=>{msg.textContent='Network error during upload';toast('Upload error',false);btn.disabled=false};
-  xhr.send(f);
-}
-loadConfig();loadOta();pollStatus();pollEvents();
+loadConfig();pollStatus();pollEvents();
 setInterval(pollStatus,250);setInterval(pollEvents,2500);
 </script>
 </body>

@@ -12,7 +12,6 @@ idf_component_register(
         "."
     REQUIRES
         driver
-        app_update
         nvs_flash
         esp_wifi
         esp_netif

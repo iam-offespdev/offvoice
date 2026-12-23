@@ -1,8 +1,6 @@
 package com.example.offvoice.data.repository
 
 import android.content.Context
-import android.net.Uri
-import android.provider.OpenableColumns
 import com.example.offvoice.data.model.*
 import com.example.offvoice.data.pref.AppPreferences
 import com.example.offvoice.data.transport.DeviceTransport
@@ -128,15 +126,6 @@ class AppRepository(
 
     private val _ledLoadVersion = MutableStateFlow(0)
     val ledLoadVersion: StateFlow<Int> = _ledLoadVersion.asStateFlow()
-
-    private val _otaInfo = MutableStateFlow<OtaInfo?>(null)
-    val otaInfo: StateFlow<OtaInfo?> = _otaInfo.asStateFlow()
-
-    private val _otaProgress = MutableStateFlow(0f)
-    val otaProgress: StateFlow<Float> = _otaProgress.asStateFlow()
-
-    private val _isOtaUploading = MutableStateFlow(false)
-    val isOtaUploading: StateFlow<Boolean> = _isOtaUploading.asStateFlow()
 
     private val _eventsState = MutableStateFlow<List<EventItem>>(emptyList())
     val eventsState: StateFlow<List<EventItem>> = _eventsState.asStateFlow()
@@ -488,57 +477,13 @@ class AppRepository(
         }
     }
 
-    suspend fun fetchOtaInfo(): Result<OtaInfo> = runUserCommand {
-        wifiTransport.getOtaInfo().onSuccess { info ->
-            _otaInfo.value = info
-            consecutiveFailures = 0
-        }
-    }
-
-    suspend fun uploadOtaFirmware(uri: Uri): Result<OtaUploadResponse> {
-        val cr = context.contentResolver
-        var fileName = "firmware.bin"
-        var fileSize = -1L
-        cr.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME, OpenableColumns.SIZE), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) {
-                val nameIdx = cursor.getColumnIndex(OpenableColumns.DISPLAY_NAME)
-                val sizeIdx = cursor.getColumnIndex(OpenableColumns.SIZE)
-                if (nameIdx >= 0) fileName = cursor.getString(nameIdx) ?: fileName
-                if (sizeIdx >= 0 && !cursor.isNull(sizeIdx)) fileSize = cursor.getLong(sizeIdx)
-            }
-        }
-        if (fileName.contains("merged", ignoreCase = true)) {
-            return Result.failure(IllegalArgumentException("Upload esp_voice_studio.bin (app only), NOT merged.bin!"))
-        }
-        if (fileSize <= 0L) {
-            // Fall back to measuring stream length if provider omitted SIZE
-            fileSize = cr.openAssetFileDescriptor(uri, "r")?.use { it.length } ?: -1L
-        }
-        if (fileSize <= 0L) {
-            return Result.failure(IllegalArgumentException("Could not determine firmware file size."))
-        }
-        _otaProgress.value = 0f
-        _isOtaUploading.value = true
-        return try {
-            runUserCommand {
-                wifiTransport.uploadOtaFirmware(
-                    openStream = { cr.openInputStream(uri) },
-                    totalBytes = fileSize,
-                    onProgress = { pct -> _otaProgress.value = pct }
-                )
-            }
-        } finally {
-            _isOtaUploading.value = false
-        }
-    }
-
     // Client-side Validation Rules
     fun validateConfig(config: FullDeviceConfig): ValidationResult {
         val errors = mutableListOf<String>()
         val warnings = mutableListOf<String>()
 
-        if (config.commands.size > 32) {
-            errors.add("Maximum commands allowed is 32 (found ${config.commands.size}).")
+        if (config.commands.size > 80) {
+            errors.add("Maximum commands allowed is 80 (found ${config.commands.size}).")
         }
 
         // Validate GPIO safety

@@ -1,18 +1,17 @@
 {
   "builds": [
     {
-      "id": "voicestudio-s3-hiesp",
-      "name": "OffVoice S3 — Hi ESP (OTA Ready)",
+      "id": "voicestudio-s3-alexa",
+      "name": "OffVoice S3 — Alexa (80 Commands)",
       "tag": "RECOMMENDED",
       "chip": "ESP32-S3",
       "version": "1.0.0",
-      "description": "100% offline speech recognition (WakeNet9 'Hi ESP' + MultiNet7 English) + 17 WLED effects + INMP441 music sync + Dual-Slot Wi-Fi OTA updates. Default mic pins: BCLK=4, WS=5, DIN=6.",
+      "description": "100% offline speech recognition (WakeNet9 'Alexa' + MultiNet7 English, up to 80 commands) + DC-blocker filter + 17 WLED effects + INMP441 music sync. Default mic pins: BCLK=4, WS=5, DIN=6.",
       "parts": [
         { "path": "bootloader.bin", "offset": 0 },
         { "path": "partition-table.bin", "offset": 32768 },
-        { "path": "ota_data_initial.bin", "offset": 61440 },
         { "path": "esp_voice_studio.bin", "offset": 131072 },
-        { "path": "srmodels.bin", "offset": 6422528 }
+        { "path": "srmodels.bin", "offset": 3276800 }
       ],
       "merged": "esp-voice-studio-merged.bin"
     }

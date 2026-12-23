@@ -48,6 +48,12 @@ static volatile int s_active_cmd_count = 0;
 
 static char s_wn_name[48] = "unknown";
 static char s_mn_name[48] = "unknown";
+
+static const char *wakeword_label(const char *model_name)
+{
+    (void)model_name;
+    return "Alexa";
+}
 static char s_last_cmd[64] = "";
 static float s_last_prob = 0.0f;
 static char s_ap_ip[24] = "192.168.4.1";
@@ -85,7 +91,8 @@ static void apply_commands_locked(void)
 {
     if (!s_multinet || !s_mn_data) return;
 
-    vs_config_t *cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+    vs_config_t *cfg = (vs_config_t *)heap_caps_calloc(1, sizeof(vs_config_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!cfg) cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
     if (!cfg) return;
     config_store_get(cfg);
     mic_i2s_set_gain_pct(cfg->mic_gain_pct);
@@ -193,7 +200,8 @@ static void detect_task(void *arg)
     }
     strncpy(s_mn_name, mn_name, sizeof(s_mn_name) - 1);
 
-    vs_config_t *cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+    vs_config_t *cfg = (vs_config_t *)heap_caps_calloc(1, sizeof(vs_config_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!cfg) cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
     if (!cfg) {
         ESP_LOGE(TAG, "Out of memory for cfg");
         vTaskDelete(NULL);
@@ -215,13 +223,10 @@ static void detect_task(void *arg)
     esp_mn_commands_alloc(s_multinet, s_mn_data);
     apply_commands_locked();
 
-    char *wn_name = esp_srmodel_filter(s_models, ESP_WN_PREFIX, NULL);
-    if (wn_name) {
-        strncpy(s_wn_name, wn_name, sizeof(s_wn_name) - 1);
-    }
-
-    push_event("ready", "Voice Studio SR ready - say 'Hi ESP'", 0, 1.0f);
-    ESP_LOGI(TAG, "Listening for wake word: %s", s_wn_name);
+    char ready_msg[64];
+    snprintf(ready_msg, sizeof(ready_msg), "OffVoice SR ready - say '%s'", wakeword_label(s_wn_name));
+    push_event("ready", ready_msg, 0, 1.0f);
+    ESP_LOGI(TAG, "Listening for wake word: %s ('%s')", s_wn_name, wakeword_label(s_wn_name));
 
     int64_t listen_start_ms = 0;
 
@@ -323,13 +328,15 @@ esp_err_t sr_engine_start(sr_event_cb_t cb)
     }
     s_event_cb = cb;
 
-    vs_config_t *cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+    vs_config_t *cfg = (vs_config_t *)heap_caps_calloc(1, sizeof(vs_config_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!cfg) cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
     if (!cfg) return ESP_ERR_NO_MEM;
     config_store_get(cfg);
     int bclk = cfg->mic_bclk;
     int ws = cfg->mic_ws;
     int din = cfg->mic_din;
     int gain = cfg->mic_gain_pct;
+    int wake_mode = cfg->wake_mode == 1 ? 1 : 0;
     free(cfg);
 
     s_models = esp_srmodel_init("model");
@@ -339,6 +346,14 @@ esp_err_t sr_engine_start(sr_event_cb_t cb)
     }
     for (int i = 0; i < s_models->num; i++) {
         ESP_LOGI(TAG, "Found model[%d]: %s", i, s_models->model_name[i]);
+    }
+    char *selected_wn = esp_srmodel_filter(s_models, ESP_WN_PREFIX, "alexa");
+    if (!selected_wn) {
+        selected_wn = esp_srmodel_filter(s_models, ESP_WN_PREFIX, NULL);
+    }
+    if (selected_wn) {
+        strncpy(s_wn_name, selected_wn, sizeof(s_wn_name) - 1);
+        s_wn_name[sizeof(s_wn_name) - 1] = '\0';
     }
 
     ESP_ERROR_CHECK(mic_i2s_init(bclk, ws, din));
@@ -350,11 +365,19 @@ esp_err_t sr_engine_start(sr_event_cb_t cb)
         return ESP_FAIL;
     }
     afe_cfg->wakenet_init = true;
-    afe_cfg->ns_init = true;
-    afe_cfg->afe_ns_mode = AFE_NS_MODE_WEBRTC;
+    if (selected_wn) {
+        afe_cfg->wakenet_model_name = selected_wn;
+    }
+    afe_cfg->wakenet_mode = (wake_mode == 1) ? DET_MODE_95 : DET_MODE_90;
+    // Disable WebRTC NS per ESP-SR warning: NS hurts speech/wake accuracy in quiet rooms
+    afe_cfg->ns_init = false;
     afe_cfg->agc_init = true;
     afe_cfg->agc_mode = AFE_AGC_MODE_WAKENET;
     afe_cfg->memory_alloc_mode = AFE_MEMORY_ALLOC_MORE_PSRAM;
+    ESP_LOGI(TAG, "AFE configured: wakeword=%s (%s), mode=%s, ns=%s, agc=WakeNet, gain=%d%%",
+             s_wn_name, wakeword_label(s_wn_name),
+             (wake_mode == 1) ? "DET_MODE_95(Strict)" : "DET_MODE_90(Sensitive)",
+             afe_cfg->ns_init ? "ON" : "OFF", gain);
     s_afe_handle = esp_afe_handle_from_config(afe_cfg);
     s_afe_data = s_afe_handle->create_from_config(afe_cfg);
     afe_config_free(afe_cfg);

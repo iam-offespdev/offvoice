@@ -9,6 +9,7 @@
 #include "driver/usb_serial_jtag.h"
 #include "driver/usb_serial_jtag_vfs.h"
 #include "esp_system.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "cJSON.h"
 
@@ -20,7 +21,8 @@
 
 static const char *TAG = "SERIAL_BR";
 #define SERIAL_PREFIX "@@VS@@"
-#define RX_BUF_SIZE   8192
+#define RX_BUF_SIZE   24576
+#define USB_DRV_RX    4096
 
 static bool s_usb_jtag_ready = false;
 
@@ -191,7 +193,8 @@ static void handle_line(const char *line)
 static void serial_rx_task(void *arg)
 {
     (void)arg;
-    char *line = (char *)malloc(RX_BUF_SIZE);
+    char *line = (char *)heap_caps_malloc(RX_BUF_SIZE, MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!line) line = (char *)malloc(RX_BUF_SIZE);
     if (!line) {
         vTaskDelete(NULL);
         return;
@@ -226,7 +229,7 @@ esp_err_t serial_bridge_start(void)
 {
 #if CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
     usb_serial_jtag_driver_config_t jtag_cfg = {
-        .rx_buffer_size = RX_BUF_SIZE,
+        .rx_buffer_size = USB_DRV_RX,
         .tx_buffer_size = 4096,
     };
     esp_err_t jerr = usb_serial_jtag_driver_install(&jtag_cfg);

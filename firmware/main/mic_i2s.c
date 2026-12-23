@@ -150,6 +150,7 @@ static void compute_stats(const int32_t *raw, size_t samples, int gain, mic_diag
     int16_t pmin = INT16_MAX, pmax = INT16_MIN;
     double sum_sq = 0.0;
     int zeros = 0;
+    float hp_x = 0.0f, hp_y = 0.0f;
 
     for (size_t i = 0; i < samples; i++) {
         int32_t r = raw[i];
@@ -157,7 +158,12 @@ static void compute_stats(const int32_t *raw, size_t samples, int gain, mic_diag
         if (r < rmin) rmin = r;
         if (r > rmax) rmax = r;
 
-        int32_t s = r >> 15;
+        // First-order IIR DC-blocker / high-pass (~90 Hz at 16 kHz)
+        float raw_s = (float)(r >> 15);
+        hp_y = raw_s - hp_x + 0.965f * hp_y;
+        hp_x = raw_s;
+
+        int32_t s = (int32_t)hp_y;
         if (gain != 100) s = (s * gain) / 100;
         if (s > INT16_MAX) s = INT16_MAX;
         if (s < INT16_MIN) s = INT16_MIN;
@@ -205,6 +211,7 @@ esp_err_t mic_i2s_read(int16_t *pcm, size_t samples, uint32_t timeout_ms)
     int16_t pmin = INT16_MAX, pmax = INT16_MIN;
     double sum_sq = 0.0;
     double bass_sq = 0.0, mid_sq = 0.0, treb_sq = 0.0;
+    static float hp_x = 0.0f, hp_y = 0.0f;
     static float lp1 = 0.0f, lp2 = 0.0f;
     static float bass_avg = 120.0f, env_peak = 300.0f;
     static int64_t last_beat_us = 0;
@@ -216,7 +223,13 @@ esp_err_t mic_i2s_read(int16_t *pcm, size_t samples, uint32_t timeout_ms)
         if (r < rmin) rmin = r;
         if (r > rmax) rmax = r;
 
-        int32_t sample = r >> 15;
+        // First-order IIR DC-blocker / high-pass (~90 Hz at 16 kHz)
+        // Strips INMP441 DC bias & 50/60Hz rumble that swamps WakeNet/MultiNet
+        float raw_s = (float)(r >> 15);
+        hp_y = raw_s - hp_x + 0.965f * hp_y;
+        hp_x = raw_s;
+
+        int32_t sample = (int32_t)hp_y;
         if (gain != 100) {
             sample = (sample * gain) / 100;
         }
@@ -393,7 +406,7 @@ char *mic_i2s_run_test_json_alloc(void)
         hint = "Weak signal detected on LEFT. Speak closer or increase Mic Gain (%) to 200-300%.";
     } else {
         verdict = "OK";
-        hint = "Microphone signal looks healthy on LEFT channel! Say 'Hi ESP' clearly 15-30cm from mic.";
+        hint = "Microphone signal looks healthy on LEFT channel! Say 'Alexa' clearly 15-30cm from mic.";
     }
 
     cJSON_AddStringToObject(root, "verdict", verdict);

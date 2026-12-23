@@ -95,7 +95,7 @@ fun DashboardScreen(
                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
                         TelemetryCard(
                             label = "WAKENET",
-                            value = status?.wakenet?.ifEmpty { "wn9_hiesp" } ?: "wn9_hiesp",
+                            value = status?.wakenet?.ifEmpty { "wn9_alexa" } ?: "wn9_alexa",
                             modifier = Modifier.weight(1f)
                         )
                         TelemetryCard(
@@ -215,7 +215,7 @@ fun DashboardScreen(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Text(
-                            text = "COMMANDS (${commands.size}/32)",
+                            text = "COMMANDS (${commands.size}/80)",
                             fontSize = 13.sp,
                             fontFamily = FontFamily.Monospace,
                             fontWeight = FontWeight.Bold,
