@@ -15,6 +15,7 @@
 
 #include "config_store.h"
 #include "action_engine.h"
+#include "espnow_bridge.h"
 #include "wled_fx.h"
 #include "sr_engine.h"
 #include "mic_i2s.h"
@@ -166,6 +167,12 @@ static void handle_line(const char *line)
         if (led_s) {
             send_typed_data_json("led", led_s);
             free(led_s);
+        }
+    } else if (strcmp(cmd, "get_nodes") == 0) {
+        char *ns = espnow_bridge_get_nodes_status_json_alloc();
+        if (ns) {
+            send_typed_data_json("nodes", ns);
+            free(ns);
         }
     } else if (strcmp(cmd, "set_led") == 0) {
         cJSON *data = cJSON_GetObjectItem(root, "data");

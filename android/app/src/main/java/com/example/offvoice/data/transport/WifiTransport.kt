@@ -393,6 +393,13 @@ class WifiTransport(
             json.decodeFromString<GenericOkResponse>(body)
         }
 
+    override suspend fun getNodes(): Result<NodesResponse> =
+        runNetworkCall("GET /api/nodes") {
+            val request = buildRequest("${getBaseUrl()}/api/nodes").get().build()
+            val body = executeCancellable(pollClient, request)
+            json.decodeFromString<NodesResponse>(body)
+        }
+
     override suspend fun resetConfig(): Result<GenericOkResponse> =
         runNetworkCall("POST /api/reset") {
             val request = buildRequest("${getBaseUrl()}/api/reset")

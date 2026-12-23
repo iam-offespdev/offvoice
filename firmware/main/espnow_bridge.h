@@ -1,6 +1,7 @@
 #pragma once
 
 #include <stddef.h>
+#include <stdbool.h>
 #include "esp_err.h"
 #include "config_store.h"
 
@@ -21,6 +22,7 @@ esp_err_t espnow_bridge_send_action(const vs_action_t *a);
 bool espnow_bridge_parse_mac(const char *mac_str, uint8_t out_mac[6]);
 void espnow_bridge_get_mac_str(char *out, size_t len);
 int espnow_bridge_get_channel(void);
+char *espnow_bridge_get_nodes_status_json_alloc(void);
 
 #ifdef __cplusplus
 }

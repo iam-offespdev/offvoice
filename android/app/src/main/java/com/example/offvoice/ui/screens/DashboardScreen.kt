@@ -258,6 +258,7 @@ fun DashboardScreen(
                     CommandCard(
                         index = index,
                         command = cmd,
+                        nodes = config?.nodes ?: emptyList(),
                         onToggle = { viewModel.toggleCommand(cmd.id) },
                         onTest = { viewModel.testAction(cmd.action) },
                         onEdit = { onEditCommand(cmd) },

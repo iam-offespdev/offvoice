@@ -10,7 +10,16 @@ extern "C" {
 #endif
 
 #define VS_MAX_COMMANDS 80
+#define VS_MAX_NODES 16
 #define VS_MAX_PHRASE_LEN 64
+
+typedef struct {
+    int id;
+    char name[24];
+    char mac[18];        // "" = auto/broadcast, or "AA:BB:CC:DD:EE:FF"
+    int default_pin;     // default GPIO/relay pin for quick test & .ino template
+    bool active_low;     // relay polarity (true = LOW turns relay ON)
+} vs_node_t;
 
 typedef struct {
     char type[24];       // gpio_high, gpio_low, gpio_toggle, gpio_pulse, pwm, servo, buzzer, rgb, wled, espnow, log_only
@@ -28,7 +37,8 @@ typedef struct {
     int intensity;       // wled intensity (0..255)
     bool music_sync;     // wled music sync toggle
     int op;              // espnow op: 0=off, 1=on, 2=toggle, 3=pulse, 4=pwm, 5=servo
-    char mac[18];        // espnow target MAC ("AA:BB:CC:DD:EE:FF" or "" = broadcast)
+    int node_id;         // espnow node ID (0 = broadcast ALL, 1..N = named node)
+    char mac[18];        // optional explicit MAC override
 } vs_action_t;
 
 typedef struct {
@@ -65,6 +75,8 @@ typedef struct {
     int led_b;
     bool led_music_sync;
     int led_music_gain;
+    int node_count;
+    vs_node_t nodes[VS_MAX_NODES];
     int command_count;
     vs_command_t commands[VS_MAX_COMMANDS];
 } vs_config_t;
@@ -72,6 +84,7 @@ typedef struct {
 esp_err_t config_store_init(void);
 void config_store_get(vs_config_t *out_cfg);
 void config_store_get_status_led(int *out_pin, char *out_type, size_t out_type_len);
+bool config_store_resolve_node(int node_id, char *out_mac, size_t out_mac_len, char *out_name, size_t out_name_len);
 char *config_store_get_json_alloc(void);
 esp_err_t config_store_save_from_json_str(const char *json_str, bool *out_reboot_required, char *err_buf, size_t err_buf_len);
 esp_err_t config_store_reset(void);

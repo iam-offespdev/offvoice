@@ -2,10 +2,14 @@
 
 #include <ctype.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
+#include "cJSON.h"
+#include "esp_heap_caps.h"
 #include "esp_log.h"
 #include "esp_mac.h"
 #include "esp_now.h"
+#include "esp_timer.h"
 #include "esp_wifi.h"
 #include "freertos/FreeRTOS.h"
 #include "freertos/semphr.h"
@@ -14,12 +18,24 @@ static const char *TAG = "ESPNOW_BR";
 static const uint8_t BCAST_MAC[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
 #define MAX_UNICAST_PEERS 19
+#define MAX_LIVE_ENTRIES  24
+#define NODE_ONLINE_TTL_MS 35000LL
+
+typedef struct {
+    bool used;
+    int node_id;
+    char mac[18];
+    char name[24];
+    int rssi;
+    int64_t last_seen_ms;
+} live_node_entry_t;
 
 static bool s_ready = false;
 static SemaphoreHandle_t s_lock = NULL;
 static uint8_t s_unicast_ring[MAX_UNICAST_PEERS][6];
 static int s_unicast_count = 0;
 static int s_unicast_next = 0;
+static live_node_entry_t s_live[MAX_LIVE_ENTRIES];
 
 static const char *op_name(int op)
 {
@@ -44,12 +60,17 @@ bool espnow_bridge_parse_mac(const char *mac_str, uint8_t out_mac[6])
     unsigned int b[6] = {0};
     if (sscanf(mac_str, "%2x:%2x:%2x:%2x:%2x:%2x",
                &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) == 6) {
-        // Reject trailing garbage
         if (strlen(mac_str) != 17) return false;
         for (int i = 0; i < 6; i++) out_mac[i] = (uint8_t)b[i];
         return true;
     }
     return false;
+}
+
+static void mac_to_str(const uint8_t mac[6], char out[18])
+{
+    snprintf(out, 18, "%02X:%02X:%02X:%02X:%02X:%02X",
+             mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
 }
 
 static bool is_broadcast_mac(const uint8_t mac[6])
@@ -72,7 +93,6 @@ static esp_err_t ensure_peer(const uint8_t mac[6])
         return ESP_OK;
     }
 
-    // Evict oldest unicast peer if table is full (supports unlimited nodes across 80 commands!)
     if (!is_broadcast_mac(mac) && s_unicast_count >= MAX_UNICAST_PEERS) {
         esp_now_del_peer(s_unicast_ring[s_unicast_next]);
         memcpy(s_unicast_ring[s_unicast_next], mac, 6);
@@ -84,7 +104,7 @@ static esp_err_t ensure_peer(const uint8_t mac[6])
 
     esp_now_peer_info_t peer = {0};
     memcpy(peer.peer_addr, mac, 6);
-    peer.channel = 0; // Follow current active Wi-Fi channel (AP ch 1 or STA router ch)
+    peer.channel = 0; // Follow active Wi-Fi channel
     peer.ifidx = active_espnow_ifidx();
     peer.encrypt = false;
 
@@ -93,6 +113,67 @@ static esp_err_t ensure_peer(const uint8_t mac[6])
         ESP_LOGW(TAG, "esp_now_add_peer failed: %s", esp_err_to_name(err));
     }
     return err;
+}
+
+static void record_heartbeat(const uint8_t *src_mac, int rssi, int node_id, const char *name)
+{
+    if (!src_mac || !s_lock) return;
+    char mac_str[18];
+    mac_to_str(src_mac, mac_str);
+    int64_t now_ms = esp_timer_get_time() / 1000LL;
+
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    int idx = -1;
+    int oldest = 0;
+    for (int i = 0; i < MAX_LIVE_ENTRIES; i++) {
+        if (s_live[i].used && strcasecmp(s_live[i].mac, mac_str) == 0) {
+            idx = i;
+            break;
+        }
+        if (!s_live[i].used && idx < 0) {
+            idx = i;
+        }
+        if (s_live[i].last_seen_ms < s_live[oldest].last_seen_ms) {
+            oldest = i;
+        }
+    }
+    if (idx < 0) idx = oldest;
+
+    s_live[idx].used = true;
+    strcpy(s_live[idx].mac, mac_str);
+    if (node_id > 0) s_live[idx].node_id = node_id;
+    if (name && name[0]) {
+        strncpy(s_live[idx].name, name, sizeof(s_live[idx].name) - 1);
+        s_live[idx].name[sizeof(s_live[idx].name) - 1] = '\0';
+    }
+    s_live[idx].rssi = rssi;
+    s_live[idx].last_seen_ms = now_ms;
+    xSemaphoreGive(s_lock);
+}
+
+static void on_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int len)
+{
+    if (!info || !info->src_addr || !data || len <= 0 || len >= 240) return;
+    char buf[241];
+    memcpy(buf, data, (size_t)len);
+    buf[len] = '\0';
+
+    int rssi = info->rx_ctrl ? info->rx_ctrl->rssi : 0;
+    int node_id = 0;
+    char node_name[24] = {0};
+
+    cJSON *root = cJSON_Parse(buf);
+    if (root) {
+        cJSON *id_item = cJSON_GetObjectItem(root, "id");
+        if (cJSON_IsNumber(id_item)) node_id = id_item->valueint;
+        cJSON *nm_item = cJSON_GetObjectItem(root, "name");
+        if (cJSON_IsString(nm_item) && nm_item->valuestring[0]) {
+            strncpy(node_name, nm_item->valuestring, sizeof(node_name) - 1);
+        }
+        cJSON_Delete(root);
+    }
+
+    record_heartbeat(info->src_addr, rssi, node_id, node_name);
 }
 
 static void on_send_cb(const uint8_t *mac_addr, esp_now_send_status_t status)
@@ -121,14 +202,32 @@ esp_err_t espnow_bridge_init(void)
     }
 
     esp_now_register_send_cb(on_send_cb);
+    esp_now_register_recv_cb(on_recv_cb);
     ensure_peer(BCAST_MAC);
     s_ready = true;
 
     char mac_str[18] = {0};
     espnow_bridge_get_mac_str(mac_str, sizeof(mac_str));
-    ESP_LOGI(TAG, "ESP-NOW ready! MAC=%s Channel=%d (Broadcast + Multi-Node)",
+    ESP_LOGI(TAG, "ESP-NOW ready! Hub MAC=%s Channel=%d (2-way Heartbeat + Multi-Node)",
              mac_str, espnow_bridge_get_channel());
     return ESP_OK;
+}
+
+static bool lookup_live_mac_by_node_id(int node_id, char out_mac[18])
+{
+    if (node_id <= 0 || !s_lock) return false;
+    bool found = false;
+    int64_t best_seen = -1;
+    xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = 0; i < MAX_LIVE_ENTRIES; i++) {
+        if (s_live[i].used && s_live[i].node_id == node_id && s_live[i].last_seen_ms > best_seen) {
+            strcpy(out_mac, s_live[i].mac);
+            best_seen = s_live[i].last_seen_ms;
+            found = true;
+        }
+    }
+    xSemaphoreGive(s_lock);
+    return found;
 }
 
 esp_err_t espnow_bridge_send_action(const vs_action_t *a)
@@ -139,9 +238,19 @@ esp_err_t espnow_bridge_send_action(const vs_action_t *a)
         if (init_err != ESP_OK) return init_err;
     }
 
+    char resolved_mac[18] = {0};
+    if (a->mac[0]) {
+        strncpy(resolved_mac, a->mac, sizeof(resolved_mac) - 1);
+    } else if (a->node_id > 0) {
+        config_store_resolve_node(a->node_id, resolved_mac, sizeof(resolved_mac), NULL, 0);
+        if (!resolved_mac[0]) {
+            lookup_live_mac_by_node_id(a->node_id, resolved_mac);
+        }
+    }
+
     uint8_t dest[6];
-    if (!espnow_bridge_parse_mac(a->mac, dest)) {
-        ESP_LOGW(TAG, "Invalid ESP-NOW MAC: '%s'", a->mac);
+    if (!espnow_bridge_parse_mac(resolved_mac, dest)) {
+        ESP_LOGW(TAG, "Invalid ESP-NOW MAC: '%s'", resolved_mac);
         return ESP_ERR_INVALID_ARG;
     }
 
@@ -154,8 +263,8 @@ esp_err_t espnow_bridge_send_action(const vs_action_t *a)
     char payload[160];
     int plen = snprintf(
         payload, sizeof(payload),
-        "{\"v\":1,\"op\":\"%s\",\"pin\":%d,\"val\":%d,\"dur\":%d}",
-        op_name(a->op), a->pin, val, a->duration_ms > 0 ? a->duration_ms : 300
+        "{\"v\":1,\"id\":%d,\"op\":\"%s\",\"pin\":%d,\"val\":%d,\"dur\":%d}",
+        a->node_id, op_name(a->op), a->pin, val, a->duration_ms > 0 ? a->duration_ms : 300
     );
     if (plen <= 0 || plen >= (int)sizeof(payload)) {
         return ESP_ERR_INVALID_SIZE;
@@ -169,9 +278,9 @@ esp_err_t espnow_bridge_send_action(const vs_action_t *a)
     xSemaphoreGive(s_lock);
 
     if (err == ESP_OK) {
-        ESP_LOGI(TAG, "ESP-NOW -> %02X:%02X:%02X:%02X:%02X:%02X (ch=%d): %s",
+        ESP_LOGI(TAG, "ESP-NOW -> %02X:%02X:%02X:%02X:%02X:%02X (node=%d, ch=%d): %s",
                  dest[0], dest[1], dest[2], dest[3], dest[4], dest[5],
-                 espnow_bridge_get_channel(), payload);
+                 a->node_id, espnow_bridge_get_channel(), payload);
     } else {
         ESP_LOGW(TAG, "esp_now_send failed: %s", esp_err_to_name(err));
     }
@@ -195,4 +304,83 @@ int espnow_bridge_get_channel(void)
         return (int)primary;
     }
     return 1;
+}
+
+char *espnow_bridge_get_nodes_status_json_alloc(void)
+{
+    vs_config_t *cfg = (vs_config_t *)heap_caps_calloc(1, sizeof(vs_config_t), MALLOC_CAP_SPIRAM | MALLOC_CAP_8BIT);
+    if (!cfg) cfg = (vs_config_t *)calloc(1, sizeof(vs_config_t));
+    if (!cfg) return NULL;
+    config_store_get(cfg);
+
+    int64_t now_ms = esp_timer_get_time() / 1000LL;
+    char hub_mac[18] = {0};
+    espnow_bridge_get_mac_str(hub_mac, sizeof(hub_mac));
+
+    cJSON *root = cJSON_CreateObject();
+    cJSON_AddStringToObject(root, "hub_mac", hub_mac);
+    cJSON_AddNumberToObject(root, "channel", espnow_bridge_get_channel());
+
+    bool matched_live[MAX_LIVE_ENTRIES] = {0};
+    cJSON *nodes_arr = cJSON_AddArrayToObject(root, "nodes");
+
+    if (s_lock) xSemaphoreTake(s_lock, portMAX_DELAY);
+    for (int i = 0; i < cfg->node_count; i++) {
+        const vs_node_t *nd = &cfg->nodes[i];
+        int live_idx = -1;
+        for (int j = 0; j < MAX_LIVE_ENTRIES; j++) {
+            if (!s_live[j].used) continue;
+            bool mac_match = nd->mac[0] && strcasecmp(s_live[j].mac, nd->mac) == 0;
+            bool id_match = (!nd->mac[0]) && s_live[j].node_id == nd->id;
+            if (mac_match || id_match) {
+                live_idx = j;
+                matched_live[j] = true;
+                break;
+            }
+        }
+        bool online = false;
+        int rssi = 0;
+        int last_seen_s = -1;
+        const char *live_mac = nd->mac;
+        if (live_idx >= 0) {
+            int64_t age_ms = now_ms - s_live[live_idx].last_seen_ms;
+            online = (age_ms >= 0 && age_ms < NODE_ONLINE_TTL_MS);
+            rssi = s_live[live_idx].rssi;
+            last_seen_s = (int)(age_ms / 1000LL);
+            if (!live_mac[0]) live_mac = s_live[live_idx].mac;
+        }
+
+        cJSON *o = cJSON_CreateObject();
+        cJSON_AddNumberToObject(o, "id", nd->id);
+        cJSON_AddStringToObject(o, "name", nd->name);
+        cJSON_AddStringToObject(o, "mac", nd->mac);
+        cJSON_AddStringToObject(o, "live_mac", live_mac);
+        cJSON_AddNumberToObject(o, "default_pin", nd->default_pin);
+        cJSON_AddBoolToObject(o, "active_low", nd->active_low);
+        cJSON_AddBoolToObject(o, "online", online);
+        cJSON_AddNumberToObject(o, "rssi", rssi);
+        cJSON_AddNumberToObject(o, "last_seen_s", last_seen_s);
+        cJSON_AddItemToArray(nodes_arr, o);
+    }
+
+    cJSON *disc_arr = cJSON_AddArrayToObject(root, "discovered");
+    for (int j = 0; j < MAX_LIVE_ENTRIES; j++) {
+        if (!s_live[j].used || matched_live[j]) continue;
+        int64_t age_ms = now_ms - s_live[j].last_seen_ms;
+        if (age_ms < 0 || age_ms > 120000LL) continue;
+        cJSON *d = cJSON_CreateObject();
+        cJSON_AddNumberToObject(d, "id", s_live[j].node_id);
+        cJSON_AddStringToObject(d, "name", s_live[j].name);
+        cJSON_AddStringToObject(d, "mac", s_live[j].mac);
+        cJSON_AddNumberToObject(d, "rssi", s_live[j].rssi);
+        cJSON_AddNumberToObject(d, "last_seen_s", (int)(age_ms / 1000LL));
+        cJSON_AddBoolToObject(d, "online", age_ms < NODE_ONLINE_TTL_MS);
+        cJSON_AddItemToArray(disc_arr, d);
+    }
+    if (s_lock) xSemaphoreGive(s_lock);
+
+    free(cfg);
+    char *out = cJSON_PrintUnformatted(root);
+    cJSON_Delete(root);
+    return out;
 }

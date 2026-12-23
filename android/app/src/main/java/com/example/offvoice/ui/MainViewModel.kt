@@ -29,6 +29,8 @@ class MainViewModel(
     val ledState: StateFlow<LedState?> = repository.ledState
     val ledLoadVersion: StateFlow<Int> = repository.ledLoadVersion
 
+    val nodesResponse: StateFlow<NodesResponse?> = repository.nodesResponse
+
     private val _isLedApplying = MutableStateFlow(false)
     val isLedApplying: StateFlow<Boolean> = _isLedApplying.asStateFlow()
 
@@ -317,6 +319,38 @@ class MainViewModel(
             _isLedApplying.value = false
             saveConfig()
         }
+    }
+
+    fun refreshNodes() {
+        viewModelScope.launch {
+            repository.fetchNodes().onFailure { err ->
+                _userMessage.value = "Failed to fetch nodes: ${err.localizedMessage}"
+            }
+        }
+    }
+
+    fun addOrUpdateNode(node: NodeConfig) {
+        val current = _editedConfig.value ?: run {
+            _userMessage.value = "Connect to hub first."
+            return
+        }
+        val existingIdx = current.nodes.indexOfFirst { it.id == node.id }
+        if (existingIdx < 0 && current.nodes.size >= 16) {
+            _userMessage.value = "Maximum 16 ESP-NOW nodes allowed."
+            return
+        }
+        val updated = if (existingIdx >= 0) {
+            current.nodes.toMutableList().apply { set(existingIdx, node) }
+        } else {
+            val nextId = (current.nodes.maxOfOrNull { it.id } ?: 0) + 1
+            current.nodes + node.copy(id = nextId)
+        }
+        updateConfig(current.copy(nodes = updated))
+    }
+
+    fun deleteNode(nodeId: Int) {
+        val current = _editedConfig.value ?: return
+        updateConfig(current.copy(nodes = current.nodes.filterNot { it.id == nodeId }))
     }
 
     fun clearEvents() {

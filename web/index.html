@@ -55,12 +55,20 @@
           <span class="nav-idx mono">03</span>
         </button>
 
+        <button class="tab" data-tab="nodes" data-title="ESP-NOW Nodes" data-desc="Create wireless remote ESP nodes, view live online status &amp; copy custom .ino code" role="tab">
+          <svg class="nav-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <rect x="2" y="14" width="6" height="6" rx="1"/><rect x="16" y="14" width="6" height="6" rx="1"/><rect x="9" y="4" width="6" height="6" rx="1"/><path d="M12 10v4"/><path d="M5 14v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"/>
+          </svg>
+          <span>ESP-NOW Nodes</span>
+          <span class="nav-idx mono">04</span>
+        </button>
+
         <button class="tab" data-tab="wiring" data-title="Wiring Guide" data-desc="Default INMP441 I2S microphone &amp; peripheral GPIO pinout reference" role="tab">
           <svg class="nav-ico" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
             <rect x="4" y="4" width="16" height="16" rx="2"/><rect x="9" y="9" width="6" height="6"/><path d="M15 2v2"/><path d="M15 20v2"/><path d="M2 15h2"/><path d="M2 9h2"/><path d="M20 15h2"/><path d="M20 9h2"/><path d="M9 2v2"/><path d="M9 20v2"/>
           </svg>
           <span>Wiring Guide</span>
-          <span class="nav-idx mono">04</span>
+          <span class="nav-idx mono">05</span>
         </button>
 
         <button class="tab" data-tab="contact" data-title="Contact &amp; About" data-desc="Project credits and developer details &mdash; Created by Abhishek" role="tab">
@@ -68,7 +76,7 @@
             <path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/>
           </svg>
           <span>Contact</span>
-          <span class="nav-idx mono">05</span>
+          <span class="nav-idx mono">06</span>
         </button>
       </nav>
 
@@ -449,7 +457,40 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
           </div>
         </main>
 
-        <!-- TAB 4: WIRING GUIDE -->
+        <!-- TAB 4: ESP-NOW NODES -->
+        <main id="tab-nodes" class="panel">
+          <div class="surface-card" style="margin-bottom:16px">
+            <div class="row-between" style="flex-wrap:wrap;gap:12px">
+              <div>
+                <div class="card-label mono">MULTI-NODE WIRELESS HUB (ESP-NOW)</div>
+                <div class="card-subtext">Create remote ESP32 nodes, monitor live Online/Offline status &amp; copy each node's ready-to-flash <code>.ino</code> sketch</div>
+              </div>
+              <div class="inline-actions" style="flex-wrap:wrap">
+                <span id="hubMacBadge" class="metric-chip mono">HUB: --</span>
+                <span id="hubChBadge" class="metric-chip mono accent-chip">CH: 1</span>
+                <button id="btnNodeRefresh" class="btn ghost btn-sm" disabled>Refresh</button>
+                <button id="btnNodeAdd" class="btn primary btn-sm" disabled>+ Create Node</button>
+                <button id="btnNodeSave" class="btn success btn-sm" disabled>Save Nodes</button>
+              </div>
+            </div>
+          </div>
+
+          <div id="nodesGrid" class="nodes-grid">
+            <div class="empty-state surface-card">
+              <p>Connect your OffVoice hub in <b>Command Studio (USB Serial)</b> to create nodes, view live Online/Offline indicators &amp; generate custom <code>.ino</code> sketches.</p>
+            </div>
+          </div>
+
+          <div id="discoveredBox" class="surface-card hidden" style="margin-top:16px">
+            <div class="card-title-row">
+              <span class="card-label mono">AUTO-DISCOVERED ESP-NOW NODES</span>
+              <span class="badge-subtle mono">HEARTBEAT</span>
+            </div>
+            <div id="discoveredList" class="disc-list"></div>
+          </div>
+        </main>
+
+        <!-- TAB 5: WIRING GUIDE -->
         <main id="tab-wiring" class="panel">
           <div class="surface-card table-card">
             <div class="card-title-row table-pad">

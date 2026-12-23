@@ -12,6 +12,7 @@ import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Router
 import androidx.compose.material.icons.filled.Wifi
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -34,6 +35,7 @@ import com.example.offvoice.ui.components.ConnectionSettingsSheet
 import com.example.offvoice.ui.components.TopConnectionBar
 import com.example.offvoice.ui.screens.AudioSettingsScreen
 import com.example.offvoice.ui.screens.DashboardScreen
+import com.example.offvoice.ui.screens.EspNowNodesScreen
 import com.example.offvoice.ui.screens.LiveEventsScreen
 import com.example.offvoice.ui.screens.WifiPinoutScreen
 import com.example.offvoice.ui.screens.WledScreen
@@ -43,6 +45,7 @@ import com.example.offvoice.ui.theme.OffvoiceCrtTheme
 sealed class NavTab(val route: String, val title: String, val icon: ImageVector) {
     object Dashboard : NavTab("dashboard", "Home", Icons.Default.Dashboard)
     object Wled : NavTab("wled", "WLED", Icons.Default.AutoAwesome)
+    object Nodes : NavTab("nodes", "Nodes", Icons.Default.Router)
     object Audio : NavTab("audio", "Audio", Icons.Default.GraphicEq)
     object Wifi : NavTab("wifi", "Wi-Fi", Icons.Default.Wifi)
     object Events : NavTab("events", "Feed", Icons.Default.List)
@@ -116,6 +119,7 @@ fun MainAppScreen(viewModel: MainViewModel) {
     val tabs = listOf(
         NavTab.Dashboard,
         NavTab.Wled,
+        NavTab.Nodes,
         NavTab.Audio,
         NavTab.Wifi,
         NavTab.Events
@@ -206,6 +210,10 @@ fun MainAppScreen(viewModel: MainViewModel) {
                 WledScreen(viewModel = viewModel)
             }
 
+            composable(NavTab.Nodes.route) {
+                EspNowNodesScreen(viewModel = viewModel)
+            }
+
             composable(NavTab.Audio.route) {
                 AudioSettingsScreen(viewModel = viewModel)
             }
@@ -236,8 +244,10 @@ fun MainAppScreen(viewModel: MainViewModel) {
 
     // Command Editor Bottom Sheet
     if (showCommandEditorSheet) {
+        val editedCfg by viewModel.editedConfig.collectAsState()
         CommandEditorBottomSheet(
             command = editingCommand,
+            availableNodes = editedCfg?.nodes ?: emptyList(),
             onDismiss = { showCommandEditorSheet = false },
             onSave = { cmd ->
                 viewModel.addOrUpdateCommand(cmd)

@@ -23,6 +23,7 @@ import androidx.compose.ui.unit.sp
 import com.example.offvoice.data.model.ActionConfig
 import com.example.offvoice.data.model.CommandItem
 import com.example.offvoice.data.model.ESPNOW_OPS
+import com.example.offvoice.data.model.NodeConfig
 import com.example.offvoice.data.model.WLED_EFFECT_NAMES
 import com.example.offvoice.ui.theme.LocalCrtColors
 
@@ -44,6 +45,7 @@ private val ACTION_TYPES = listOf(
 @Composable
 fun CommandEditorBottomSheet(
     command: CommandItem?,
+    availableNodes: List<NodeConfig> = emptyList(),
     onDismiss: () -> Unit,
     onSave: (CommandItem) -> Unit,
     onTest: (ActionConfig) -> Unit,
@@ -68,11 +70,12 @@ fun CommandEditorBottomSheet(
     var intensity by remember(command) { mutableIntStateOf(command?.action?.intensity ?: 128) }
     var musicSync by remember(command) { mutableStateOf(command?.action?.musicSync ?: false) }
     var espnowOp by remember(command) { mutableIntStateOf(command?.action?.op ?: 1) }
-    var espnowMac by remember(command) { mutableStateOf(command?.action?.mac ?: "") }
+    var espnowNodeId by remember(command) { mutableIntStateOf(command?.action?.nodeId ?: 0) }
 
     var expandedDropdown by remember { mutableStateOf(false) }
     var expandedEffectDropdown by remember { mutableStateOf(false) }
     var expandedOpDropdown by remember { mutableStateOf(false) }
+    var expandedNodeDropdown by remember { mutableStateOf(false) }
 
     val trimmedPhrase = phrase.trim()
     val pin = pinText.toIntOrNull() ?: if (actionType == "wled") -1 else -99
@@ -85,11 +88,7 @@ fun CommandEditorBottomSheet(
         "wled" -> pin != -1 && (pin !in 0..48 || isPinReserved)
         else -> pin !in 0..48 || isPinReserved
     }
-    val trimmedMac = espnowMac.trim()
-    val isMacInvalid = actionType == "espnow" && trimmedMac.isNotEmpty() &&
-        !trimmedMac.equals("broadcast", ignoreCase = true) &&
-        !trimmedMac.equals("all", ignoreCase = true) &&
-        !trimmedMac.matches(Regex("^([0-9A-Fa-f]{2}:){5}[0-9A-Fa-f]{2}$"))
+    val isMacInvalid = false
     val wordCount = trimmedPhrase.split("\\s+".toRegex()).count { it.isNotEmpty() }
     val isPhraseLengthInvalid = trimmedPhrase.length !in 2..63
     val isPhraseCharsInvalid = trimmedPhrase.isNotEmpty() && !trimmedPhrase.matches(Regex("^[a-zA-Z ]+$"))
@@ -445,23 +444,58 @@ fun CommandEditorBottomSheet(
                     }
                 }
                 "espnow" -> {
-                    OutlinedTextField(
-                        value = espnowMac,
-                        onValueChange = { espnowMac = it.uppercase().take(17) },
-                        label = { Text("Target Node MAC (blank = Broadcast ALL)") },
-                        placeholder = { Text("AA:BB:CC:DD:EE:FF") },
-                        singleLine = true,
-                        isError = isMacInvalid,
-                        supportingText = {
-                            when {
-                                isMacInvalid -> Text("Format: AA:BB:CC:DD:EE:FF or leave blank for Broadcast.", color = crt.danger)
-                                trimmedMac.isEmpty() -> Text("Broadcast mode: sends to ALL nearby ESP-NOW nodes.", color = crt.accent)
-                                else -> Text("Unicast mode: sends only to this ESP node.", color = crt.textSoft)
-                            }
+                    Text(text = "TARGET ESP-NOW NODE", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
+                    Spacer(modifier = Modifier.height(4.dp))
+                    ExposedDropdownMenuBox(
+                        expanded = expandedNodeDropdown,
+                        onExpandedChange = { next ->
+                            if (next) focusManager.clearFocus()
+                            expandedNodeDropdown = next
                         },
                         modifier = Modifier.fillMaxWidth(),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = crt.accent, unfocusedBorderColor = crt.border),
-                    )
+                    ) {
+                        val nodeLabel = if (espnowNodeId == 0) {
+                            "All Nodes (Broadcast)"
+                        } else {
+                            availableNodes.firstOrNull { it.id == espnowNodeId }?.let { "#${it.id} — ${it.name}" }
+                                ?: "Node #$espnowNodeId"
+                        }
+                        OutlinedTextField(
+                            value = nodeLabel,
+                            onValueChange = {},
+                            readOnly = true,
+                            singleLine = true,
+                            trailingIcon = { ExposedDropdownMenuDefaults.TrailingIcon(expanded = expandedNodeDropdown) },
+                            supportingText = {
+                                if (availableNodes.isEmpty()) {
+                                    Text("Create named nodes in the 'Nodes' tab (or use Broadcast).", color = crt.muted)
+                                }
+                            },
+                            modifier = Modifier
+                                .menuAnchor(ExposedDropdownMenuAnchorType.PrimaryNotEditable)
+                                .fillMaxWidth(),
+                        )
+                        ExposedDropdownMenu(
+                            expanded = expandedNodeDropdown,
+                            onDismissRequest = { expandedNodeDropdown = false },
+                            containerColor = crt.surface2,
+                        ) {
+                            DropdownMenuItem(
+                                text = { Text("All Nodes (Broadcast)", fontFamily = FontFamily.Monospace, color = if (espnowNodeId == 0) crt.accent else crt.text) },
+                                onClick = { espnowNodeId = 0; expandedNodeDropdown = false },
+                            )
+                            availableNodes.forEach { nd ->
+                                DropdownMenuItem(
+                                    text = { Text("#${nd.id} — ${nd.name}", fontFamily = FontFamily.Monospace, color = if (espnowNodeId == nd.id) crt.accent else crt.text) },
+                                    onClick = {
+                                        espnowNodeId = nd.id
+                                        pinText = nd.defaultPin.toString()
+                                        expandedNodeDropdown = false
+                                    },
+                                )
+                            }
+                        }
+                    }
                     Spacer(modifier = Modifier.height(8.dp))
                     Text(text = "REMOTE OPERATION", fontSize = 12.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
                     Spacer(modifier = Modifier.height(4.dp))
@@ -551,7 +585,8 @@ fun CommandEditorBottomSheet(
                             intensity = intensity,
                             musicSync = musicSync,
                             op = espnowOp,
-                            mac = trimmedMac,
+                            nodeId = espnowNodeId,
+                            mac = "",
                         )
                         onTest(currentAction)
                     },
@@ -580,7 +615,8 @@ fun CommandEditorBottomSheet(
                             intensity = intensity,
                             musicSync = musicSync,
                             op = espnowOp,
-                            mac = trimmedMac,
+                            nodeId = espnowNodeId,
+                            mac = "",
                         )
                         val updatedCmd = CommandItem(
                             id = command?.id ?: 0,

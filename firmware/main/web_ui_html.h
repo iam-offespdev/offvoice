@@ -104,8 +104,9 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
       <button class="tab active" onclick="showTab('cmds',this,'Voice Commands','Custom offline commands compiled on-device via flite_g2p & MultiNet7')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M2 10v3"/><path d="M6 6v11"/><path d="M10 3v18"/><path d="M14 8v7"/><path d="M18 5v13"/><path d="M22 10v3"/></svg><span>Commands</span><span class="idx mono">01</span></button>
       <button class="tab" onclick="showTab('hw',this,'Audio &amp; Detection','Tune I2S microphone pins, gain, timeout and confidence threshold')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06a1.65 1.65 0 0 0 .33-1.82 1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06a1.65 1.65 0 0 0 1.82.33H9a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06a1.65 1.65 0 0 0-.33 1.82V9c.26.6.77 1.02 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1Z"/></svg><span>Audio &amp; SR</span><span class="idx mono">02</span></button>
       <button class="tab" onclick="showTab('wifi',this,'Wi-Fi Network','Configure SoftAP hotspot and home router credentials')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20h.01"/><path d="M2 8.82a15 15 0 0 1 20 0"/><path d="M5 12.86a10 10 0 0 1 14 0"/><path d="M8.5 16.43a5 5 0 0 1 7 0"/></svg><span>Wi-Fi</span><span class="idx mono">03</span></button>
-      <button class="tab" onclick="showTab('logs',this,'Live Events','Real-time wake word, command detection and confidence history')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg><span>Live Events</span><span class="idx mono">04</span></button>
-      <button class="tab" onclick="showTab('led',this,'WLED &amp; Music Sync','Customizable WS2812 strip, 17 effects and real-time audio reactive sync');loadLed()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2Z"/></svg><span>LED &amp; Music</span><span class="idx mono">05</span></button>
+      <button class="tab" onclick="showTab('nodes',this,'ESP-NOW Nodes','Manage wireless remote ESP nodes, online status &amp; custom .ino code');loadNodes()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="2" y="14" width="6" height="6" rx="1"/><rect x="16" y="14" width="6" height="6" rx="1"/><rect x="9" y="4" width="6" height="6" rx="1"/><path d="M12 10v4"/><path d="M5 14v-2a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2v2"/></svg><span>ESP-NOW</span><span class="idx mono">04</span></button>
+      <button class="tab" onclick="showTab('logs',this,'Live Events','Real-time wake word, command detection and confidence history')"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><polyline points="4 17 10 11 4 5"/><line x1="12" x2="20" y1="19" y2="19"/></svg><span>Live Events</span><span class="idx mono">05</span></button>
+      <button class="tab" onclick="showTab('led',this,'WLED &amp; Music Sync','Customizable WS2812 strip, 17 effects and real-time audio reactive sync');loadLed()"><svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18h6"/><path d="M10 22h4"/><path d="M12 2a7 7 0 0 0-4 12.7c.7.6 1 1.4 1 2.3h6c0-.9.3-1.7 1-2.3A7 7 0 0 0 12 2Z"/></svg><span>LED &amp; Music</span><span class="idx mono">06</span></button>
     </nav>
     <div class="sbf">
       <div class="spec">
@@ -226,6 +227,22 @@ label{display:block;font:600 9.5px ui-monospace,monospace;text-transform:upperca
         </div>
       </div>
 
+      <div id="tab-nodes" class="panel">
+        <div class="card">
+          <div class="rb">
+            <div><div class="clbl mono">ESP-NOW REMOTE NODES</div><div class="csub">Create nodes, check live Online/Offline status &amp; copy custom <code>.ino</code> sketch</div></div>
+            <div class="row">
+              <span class="chip mono" id="nHubTxt">HUB: --</span>
+              <button class="btn gh sm" onclick="loadNodes()">Refresh</button>
+              <button class="btn pri sm" onclick="addNode()">+ Create Node</button>
+              <button class="btn ok sm" onclick="saveConfig()">Save</button>
+            </div>
+          </div>
+          <div id="nGrid" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(280px,1fr));gap:10px;margin-top:12px"></div>
+          <div id="nDisc" style="margin-top:12px"></div>
+        </div>
+      </div>
+
       <div id="tab-logs" class="panel">
         <div class="card">
           <div class="rb">
@@ -328,9 +345,10 @@ function paramHtml(i,a){
     return `<div class="mini">${pf('Effect',`<select onchange="updAct(${i},'effect',this.value)">${opts}</select>`)}${pf('Bri',`<input type="number" min="0" max="255" value="${a.value??160}" oninput="updAct(${i},'value',this.value)">`)}${pf('Color',`<input type="color" value="${hex}" oninput="updColor(${i},this.value)">`)}${pf('Sync',`<input type="checkbox" ${a.music_sync?'checked':''} onchange="cfg.commands[${i}].action.music_sync=this.checked">`)}</div>`;
   }
   if(a.type==='espnow'){
-    const op=a.op??1,opts=EN_OPS.map(([k,n])=>`<option value="${k}" ${op===k?'selected':''}>${n}</option>`).join('');
+    const op=a.op??1,nid=a.node_id??0,opts=EN_OPS.map(([k,n])=>`<option value="${k}" ${op===k?'selected':''}>${n}</option>`).join('');
+    const nopts=`<option value="0" ${nid===0?'selected':''}>All Nodes</option>`+((cfg?.nodes||[]).map(n=>`<option value="${n.id}" ${nid===n.id?'selected':''}>${esc(n.name||'Node '+n.id)}</option>`).join(''));
     const ex=op===4?pf('Duty %',`<input type="number" min="0" max="100" value="${a.value??100}" oninput="updAct(${i},'value',this.value)">`):op===5?pf('Angle',`<input type="number" min="0" max="180" value="${a.angle??90}" oninput="updAct(${i},'angle',this.value)">`):op===3?pf('ms',`<input type="number" min="20" max="10000" value="${a.duration_ms??300}" oninput="updAct(${i},'duration_ms',this.value)">`):'';
-    return `<div class="mini">${pf('MAC (blank=All)',`<input style="width:120px" placeholder="Broadcast" value="${esc(a.mac||'')}" oninput="cfg.commands[${i}].action.mac=this.value.trim()">`)}${pf('Pin',`<input type="number" min="0" max="48" value="${a.pin??2}" oninput="updAct(${i},'pin',this.value)">`)}${pf('Op',`<select onchange="updAct(${i},'op',this.value);renderCmds()">${opts}</select>`)}${ex}</div>`;
+    return `<div class="mini">${pf('Node',`<select onchange="updAct(${i},'node_id',this.value)">${nopts}</select>`)}${pf('Pin',`<input type="number" min="0" max="48" value="${a.pin??2}" oninput="updAct(${i},'pin',this.value)">`)}${pf('Op',`<select onchange="updAct(${i},'op',this.value);renderCmds()">${opts}</select>`)}${ex}</div>`;
   }
   return `<div class="mini">${pin}</div>`;
 }
@@ -348,7 +366,7 @@ function addCmd(){
   if(!cfg)return;
   if((cfg.commands||[]).length>=MAX_C){toast('Maximum 80 commands allowed',false);return}
   const mx=(cfg.commands||[]).reduce((m,c)=>Math.max(m,c.id||0),0);
-  cfg.commands.push({id:mx+1,phrase:'new command',enabled:true,action:{type:'gpio_toggle',pin:2,value:100,angle:90,freq_hz:2000,duration_ms:250,r:0,g:255,b:0,num_leds:1,effect:0,speed:128,intensity:128,music_sync:false,op:1,mac:''}});
+  cfg.commands.push({id:mx+1,phrase:'new command',enabled:true,action:{type:'gpio_toggle',pin:2,value:100,angle:90,freq_hz:2000,duration_ms:250,r:0,g:255,b:0,num_leds:1,effect:0,speed:128,intensity:128,music_sync:false,op:1,node_id:0,mac:''}});
   renderCmds();
 }
 function fillLedForm(l){
@@ -392,7 +410,28 @@ function collectForms(){
   const hex=$('l_col').value||'#00ff88';
   cfg.led={pin:+$('l_pin').value,num_leds:+$('l_num').value,brightness:+$('l_bri').value,effect:+$('l_fx').value,speed:+$('l_spd').value,intensity:+$('l_int').value,r:parseInt(hex.slice(1,3),16)||0,g:parseInt(hex.slice(3,5),16)||0,b:parseInt(hex.slice(5,7),16)||0,music_sync:$('l_ms').value==='true',music_gain:+$('l_mg').value};
 }
-async function loadConfig(){try{const r=await fetch('/api/config');cfg=await r.json();fillForms()}catch(e){toast('Failed to load config',false)}}
+let nodesSt={hub_mac:'',channel:1,nodes:[],discovered:[]};
+function nodeIno(nd){
+  const hm=nodesSt.hub_mac||'68:9D:D2:C3:48:C8',ch=nodesSt.channel||1,nm=String(nd.name||'Node '+nd.id).replace(/"/g,'');
+  const mb=/^([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2})$/.exec(hm);
+  const b=mb?mb.slice(1).map(x=>'0x'+x.toUpperCase()).join(','):'0xFF,0xFF,0xFF,0xFF,0xFF,0xFF';
+  return `#include <Arduino.h>\n#include <WiFi.h>\n#include <esp_now.h>\n#include <esp_wifi.h>\n#include <ArduinoJson.h>\n#define NODE_ID ${nd.id}\n#define NODE_NAME "${nm}"\n#define DEFAULT_CHANNEL ${ch}\n#define DEFAULT_PIN ${nd.default_pin??2}\n#define RELAY_ACTIVE_LOW ${nd.active_low?1:0}\nconst uint8_t HUB_MAC[6]={${b}};\nstruct PS{int p;bool u,s;unsigned long off;};static PS gp[16];static unsigned long lh=0;\nPS* gs(int p){for(int i=0;i<16;i++)if(gp[i].u&&gp[i].p==p)return &gp[i];for(int i=0;i<16;i++)if(!gp[i].u){gp[i]={p,1,0,0};pinMode(p,OUTPUT);digitalWrite(p,RELAY_ACTIVE_LOW?1:0);return &gp[i];}return 0;}\nvoid wp(PS*s,bool on){s->s=on;digitalWrite(s->p,on?(RELAY_ACTIVE_LOW?0:1):(RELAY_ACTIVE_LOW?1:0));}\nvoid hb(){char m[96];int n=snprintf(m,sizeof(m),"{\\"v\\":1,\\"hb\\":1,\\"id\\":%d,\\"name\\":\\"%s\\"}",NODE_ID,NODE_NAME);esp_now_send(HUB_MAC,(uint8_t*)m,n);}\nvoid hm(const char*j){StaticJsonDocument<256>d;if(deserializeJson(d,j))return;int id=d["id"]|0;if(id&&id!=NODE_ID)return;const char*op=d["op"]|"on";int pin=d["pin"]|DEFAULT_PIN,val=d["val"]|0,dur=d["dur"]|300;PS*s=gs(pin);if(!s)return;if(!strcmp(op,"on")){s->off=0;wp(s,1);}else if(!strcmp(op,"off")){s->off=0;wp(s,0);}else if(!strcmp(op,"toggle")){s->off=0;wp(s,!s->s);}else if(!strcmp(op,"pulse")){wp(s,1);s->off=millis()+constrain(dur,20,10000);}else if(!strcmp(op,"pwm")){s->off=0;analogWrite(pin,map(constrain(val,0,100),0,100,0,255));}hb();}\n#if defined(ESP_ARDUINO_VERSION_MAJOR)&&ESP_ARDUINO_VERSION_MAJOR>=3\nvoid rx(const esp_now_recv_info_t*,const uint8_t*d,int l){\n#else\nvoid rx(const uint8_t*,const uint8_t*d,int l){\n#endif\nif(!d||l<=0||l>=240)return;char b[241];memcpy(b,d,l);b[l]=0;hm(b);}\nvoid setup(){Serial.begin(115200);WiFi.mode(WIFI_STA);WiFi.disconnect();esp_wifi_set_channel(DEFAULT_CHANNEL,WIFI_SECOND_CHAN_NONE);Serial.printf("Node %s ID=%d MAC=%s CH=%d\\n",NODE_NAME,NODE_ID,WiFi.macAddress().c_str(),DEFAULT_CHANNEL);esp_now_init();esp_now_register_recv_cb(rx);esp_now_peer_info_t p={};memcpy(p.peer_addr,HUB_MAC,6);p.channel=DEFAULT_CHANNEL;p.encrypt=false;esp_now_add_peer(&p);gs(DEFAULT_PIN);hb();}\nvoid loop(){unsigned long n=millis();if(n-lh>=10000){lh=n;hb();}for(int i=0;i<16;i++)if(gp[i].u&&gp[i].off&&(long)(n-gp[i].off)>=0){gp[i].off=0;wp(&gp[i],0);}delay(10);}\n`;
+}
+async function loadNodes(){try{const r=await fetch('/api/nodes');nodesSt=await r.json();renderNodes()}catch(e){}}
+function addNode(){if(!cfg)return;cfg.nodes=cfg.nodes||[];if(cfg.nodes.length>=16){toast('Max 16 nodes',false);return}const mx=cfg.nodes.reduce((m,n)=>Math.max(m,n.id||0),0);cfg.nodes.push({id:mx+1,name:'Room '+(mx+1),mac:'',default_pin:2,active_low:false});renderNodes();renderCmds()}
+function copyNodeIno(i){const nd=cfg.nodes[i];navigator.clipboard.writeText(nodeIno(nd)).then(()=>toast('Copied .ino for '+nd.name)).catch(()=>toast('Copy failed',false))}
+async function testNode(i,op){const nd=cfg.nodes[i];const r=await fetch('/api/test',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({type:'espnow',node_id:nd.id,mac:nd.mac||'',pin:nd.default_pin??2,op})});const d=await r.json();toast(d.ok?'Sent!':'Failed',d.ok)}
+function renderNodes(){
+  const g=$('nGrid');if(!g||!cfg)return;
+  if($('nHubTxt'))$('nHubTxt').textContent=`HUB: ${nodesSt.hub_mac||'--'} · CH ${nodesSt.channel||1}`;
+  const lm=new Map((nodesSt.nodes||[]).map(n=>[n.id,n]));
+  const ns=cfg.nodes||[];
+  g.innerHTML=ns.map((nd,i)=>{
+    const lv=lm.get(nd.id),on=!!lv?.online,st=on?`ONLINE · ${lv.rssi}dBm · ${lv.last_seen_s}s`:(lv&&lv.last_seen_s>=0?`OFFLINE · ${lv.last_seen_s}s`:'WAITING');
+    return `<div style="background:var(--s2);border:1px solid ${on?'var(--ok)':'var(--bd)'};border-radius:10px;padding:12px"><div class="rb" style="margin-bottom:8px"><span><b style="color:${on?'var(--ok)':'var(--mu)'}">&#x25cf;</b> #${nd.id} <b>${esc(nd.name)}</b></span><span class="mono" style="font-size:10px;color:${on?'var(--ok)':'var(--mu)'}">${st}</span></div><div class="fg"><div><label>Name</label><input value="${esc(nd.name||'')}" oninput="cfg.nodes[${i}].name=this.value;renderCmds()"></div><div><label>MAC (blank=auto)</label><input value="${esc(nd.mac||'')}" placeholder="Broadcast" oninput="cfg.nodes[${i}].mac=this.value.trim()"></div><div><label>Default Pin</label><input type="number" min="0" max="48" value="${nd.default_pin??2}" oninput="cfg.nodes[${i}].default_pin=+this.value"></div><div><label>Relay</label><select onchange="cfg.nodes[${i}].active_low=this.value==='true'"><option value="false" ${!nd.active_low?'selected':''}>Active HIGH</option><option value="true" ${nd.active_low?'selected':''}>Active LOW</option></select></div></div><div class="row" style="margin-top:8px"><button class="btn ok sm" onclick="testNode(${i},1)">ON</button><button class="btn gh sm" onclick="testNode(${i},0)">OFF</button><button class="btn pri sm" onclick="copyNodeIno(${i})">Copy .ino</button><button class="btn dng sm" onclick="cfg.nodes.splice(${i},1);renderNodes();renderCmds()">&#x2715;</button></div></div>`;
+  }).join('')||'<div class="hint">No nodes yet. Click + Create Node!</div>';
+}
+async function loadConfig(){try{const r=await fetch('/api/config');cfg=await r.json();cfg.nodes=cfg.nodes||[];fillForms();renderNodes()}catch(e){toast('Failed to load config',false)}}
 async function saveConfig(){
   if(!cfg)return;collectForms();
   try{
@@ -438,8 +477,8 @@ async function pollEvents(){
     $('evList').innerHTML=arr.map(e=>`<div class="ev ${esc(e.kind)}"><div><span class="k">${esc(e.kind)}</span><b>${esc(e.text||'')}</b></div><div class="mono" style="font-size:11px;color:var(--mu)">${e.prob?Math.round(e.prob*100)+'% ':''}${Math.round(e.ts_ms/1000)}s</div></div>`).join('')||'<div class="hint">No events yet.</div>';
   }catch(e){}
 }
-loadConfig();pollStatus();pollEvents();
-setInterval(pollStatus,250);setInterval(pollEvents,2500);
+loadConfig();loadNodes();pollStatus();pollEvents();
+setInterval(pollStatus,250);setInterval(pollEvents,2500);setInterval(loadNodes,4000);
 </script>
 </body>
 </html>

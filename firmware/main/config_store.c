@@ -190,6 +190,18 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
     cJSON_AddBoolToObject(led, "music_sync", c->led_music_sync);
     cJSON_AddNumberToObject(led, "music_gain", c->led_music_gain);
 
+    cJSON *nodes = cJSON_AddArrayToObject(root, "nodes");
+    for (int i = 0; i < c->node_count; i++) {
+        const vs_node_t *nd = &c->nodes[i];
+        cJSON *no = cJSON_CreateObject();
+        cJSON_AddNumberToObject(no, "id", nd->id);
+        cJSON_AddStringToObject(no, "name", nd->name);
+        cJSON_AddStringToObject(no, "mac", nd->mac);
+        cJSON_AddNumberToObject(no, "default_pin", nd->default_pin);
+        cJSON_AddBoolToObject(no, "active_low", nd->active_low);
+        cJSON_AddItemToArray(nodes, no);
+    }
+
     cJSON *cmds = cJSON_AddArrayToObject(root, "commands");
     for (int i = 0; i < c->command_count; i++) {
         const vs_command_t *cmd = &c->commands[i];
@@ -216,6 +228,7 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
             cJSON_AddNumberToObject(act, "intensity", cmd->action.intensity);
             cJSON_AddBoolToObject(act, "music_sync", cmd->action.music_sync);
             cJSON_AddNumberToObject(act, "op", cmd->action.op);
+            cJSON_AddNumberToObject(act, "node_id", cmd->action.node_id);
             cJSON_AddStringToObject(act, "mac", cmd->action.mac);
         } else {
             // Slim NVS format: only persist fields used by this action type (~60% smaller!)
@@ -248,6 +261,9 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
                 cJSON_AddBoolToObject(act, "music_sync", cmd->action.music_sync);
             } else if (strcmp(t, "espnow") == 0) {
                 cJSON_AddNumberToObject(act, "op", cmd->action.op);
+                if (cmd->action.node_id > 0) {
+                    cJSON_AddNumberToObject(act, "node_id", cmd->action.node_id);
+                }
                 if (cmd->action.mac[0]) {
                     cJSON_AddStringToObject(act, "mac", cmd->action.mac);
                 }
@@ -360,6 +376,9 @@ static bool parse_action_obj(cJSON *act, vs_action_t *out, char *err_buf, size_t
     v = cJSON_GetObjectItem(act, "op");
     out->op = cJSON_IsNumber(v) ? v->valueint : 1;
     if (out->op < 0 || out->op > 5) out->op = 1;
+
+    v = cJSON_GetObjectItem(act, "node_id");
+    out->node_id = (cJSON_IsNumber(v) && v->valueint > 0) ? v->valueint : 0;
 
     v = cJSON_GetObjectItem(act, "mac");
     if (cJSON_IsString(v) && v->valuestring[0]) {
@@ -556,6 +575,33 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
         }
     }
 
+    cJSON *nodes = cJSON_GetObjectItem(root, "nodes");
+    if (cJSON_IsArray(nodes)) {
+        int nn = cJSON_GetArraySize(nodes);
+        if (nn > VS_MAX_NODES) nn = VS_MAX_NODES;
+        out->node_count = 0;
+        for (int i = 0; i < nn; i++) {
+            cJSON *obj = cJSON_GetArrayItem(nodes, i);
+            if (!cJSON_IsObject(obj)) continue;
+            vs_node_t nd;
+            memset(&nd, 0, sizeof(nd));
+            cJSON *id = cJSON_GetObjectItem(obj, "id");
+            nd.id = (cJSON_IsNumber(id) && id->valueint > 0) ? id->valueint : (i + 1);
+            cJSON *nm = cJSON_GetObjectItem(obj, "name");
+            safe_copy(nd.name, sizeof(nd.name), (cJSON_IsString(nm) && nm->valuestring[0]) ? nm->valuestring : "Node");
+            cJSON *mc = cJSON_GetObjectItem(obj, "mac");
+            if (cJSON_IsString(mc) && mc->valuestring[0]) {
+                safe_copy(nd.mac, sizeof(nd.mac), mc->valuestring);
+            }
+            cJSON *dp = cJSON_GetObjectItem(obj, "default_pin");
+            nd.default_pin = cJSON_IsNumber(dp) ? dp->valueint : 2;
+            if (nd.default_pin < 0 || nd.default_pin > 48) nd.default_pin = 2;
+            cJSON *al = cJSON_GetObjectItem(obj, "active_low");
+            nd.active_low = cJSON_IsBool(al) && cJSON_IsTrue(al);
+            out->nodes[out->node_count++] = nd;
+        }
+    }
+
     cJSON *cmds = cJSON_GetObjectItem(root, "commands");
     if (cJSON_IsArray(cmds)) {
         int n = cJSON_GetArraySize(cmds);
@@ -708,6 +754,23 @@ void config_store_get_status_led(int *out_pin, char *out_type, size_t out_type_l
         safe_copy(out_type, out_type_len, s_cfg.status_led_type);
     }
     xSemaphoreGive(s_mutex);
+}
+
+bool config_store_resolve_node(int node_id, char *out_mac, size_t out_mac_len, char *out_name, size_t out_name_len)
+{
+    if (node_id <= 0) return false;
+    bool found = false;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    for (int i = 0; i < s_cfg.node_count; i++) {
+        if (s_cfg.nodes[i].id == node_id) {
+            if (out_mac && out_mac_len > 0) safe_copy(out_mac, out_mac_len, s_cfg.nodes[i].mac);
+            if (out_name && out_name_len > 0) safe_copy(out_name, out_name_len, s_cfg.nodes[i].name);
+            found = true;
+            break;
+        }
+    }
+    xSemaphoreGive(s_mutex);
+    return found;
 }
 
 char *config_store_get_json_alloc(void)

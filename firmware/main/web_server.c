@@ -13,6 +13,7 @@
 
 #include "config_store.h"
 #include "action_engine.h"
+#include "espnow_bridge.h"
 #include "wled_fx.h"
 #include "sr_engine.h"
 #include "mic_i2s.h"
@@ -196,6 +197,17 @@ static esp_err_t post_led_handler(httpd_req_t *req)
     return ret;
 }
 
+static esp_err_t get_nodes_handler(httpd_req_t *req)
+{
+    set_cors(req);
+    httpd_resp_set_type(req, "application/json");
+    char *s = espnow_bridge_get_nodes_status_json_alloc();
+    if (!s) return httpd_resp_send_500(req);
+    esp_err_t ret = httpd_resp_sendstr(req, s);
+    free(s);
+    return ret;
+}
+
 static esp_err_t post_reset_handler(httpd_req_t *req)
 {
     set_cors(req);
@@ -249,6 +261,7 @@ esp_err_t web_server_start(void)
         { "/api/config", HTTP_POST,    post_config_handler, NULL },
         { "/api/led",    HTTP_GET,     get_led_handler,     NULL },
         { "/api/led",    HTTP_POST,    post_led_handler,    NULL },
+        { "/api/nodes",  HTTP_GET,     get_nodes_handler,   NULL },
         { "/api/test",   HTTP_POST,    post_test_handler,   NULL },
         { "/api/reset",  HTTP_POST,    post_reset_handler,  NULL },
         { "/api/reboot", HTTP_POST,    post_reboot_handler, NULL },

@@ -301,6 +301,15 @@ class UsbSerialTransport(
         }
     }
 
+    override suspend fun getNodes(): Result<NodesResponse> {
+        val payload = """{"cmd":"get_nodes"}"""
+        val res = executeCommand("nodes", payload, timeoutMs = POLL_TIMEOUT_MS)
+        return res.mapCatching { jsonObject ->
+            val data = jsonObject["data"] ?: throw Exception("Missing data field")
+            json.decodeFromJsonElement<NodesResponse>(data)
+        }
+    }
+
     override suspend fun resetConfig(): Result<GenericOkResponse> {
         val payload = """{"cmd":"reset_config"}"""
         val res = executeCommand("reset_ok", payload)

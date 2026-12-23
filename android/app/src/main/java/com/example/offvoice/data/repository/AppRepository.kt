@@ -71,6 +71,9 @@ class AppRepository(
     @Volatile
     private var lastLedPollMs: Long = 0L
 
+    @Volatile
+    private var lastNodesPollMs: Long = 0L
+
     val wifiTransport = WifiTransport(context) { currentBaseUrl }
     val usbTransport = UsbSerialTransport(context)
 
@@ -126,6 +129,9 @@ class AppRepository(
 
     private val _ledLoadVersion = MutableStateFlow(0)
     val ledLoadVersion: StateFlow<Int> = _ledLoadVersion.asStateFlow()
+
+    private val _nodesResponse = MutableStateFlow<NodesResponse?>(null)
+    val nodesResponse: StateFlow<NodesResponse?> = _nodesResponse.asStateFlow()
 
     private val _eventsState = MutableStateFlow<List<EventItem>>(emptyList())
     val eventsState: StateFlow<List<EventItem>> = _eventsState.asStateFlow()
@@ -242,6 +248,18 @@ class AppRepository(
                 }
             }
 
+            if (connected && currentTab == "nodes" &&
+                activeUserOps.get() == 0 && isAppForeground.get()
+            ) {
+                val now = System.currentTimeMillis()
+                if (now - lastNodesPollMs >= 2000L) {
+                    lastNodesPollMs = now
+                    transport.getNodes().onSuccess { nr ->
+                        _nodesResponse.value = nr
+                    }
+                }
+            }
+
             if (connected && currentTab == "events" &&
                 activeUserOps.get() == 0 && isAppForeground.get()
             ) {
@@ -297,6 +315,8 @@ class AppRepository(
                 lastEventsPollMs = 0L
             } else if (route == "wled") {
                 lastLedPollMs = 0L
+            } else if (route == "nodes") {
+                lastNodesPollMs = 0L
             }
             wakePollLoop()
         }
@@ -361,6 +381,13 @@ class AppRepository(
             transportForMode(currentMode).getEvents().onSuccess { events ->
                 _eventsState.value = events
             }
+        }
+    }
+
+    suspend fun fetchNodes(): Result<NodesResponse> = runUserCommand { transport ->
+        transport.getNodes().onSuccess { nr ->
+            _nodesResponse.value = nr
+            consecutiveFailures = 0
         }
     }
 

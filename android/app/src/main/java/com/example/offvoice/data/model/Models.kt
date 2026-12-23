@@ -103,7 +103,38 @@ data class ActionConfig(
     val intensity: Int = 128,
     @SerialName("music_sync") val musicSync: Boolean = false,
     val op: Int = 1, // espnow: 0=off, 1=on, 2=toggle, 3=pulse, 4=pwm, 5=servo
-    val mac: String = "" // espnow target MAC (blank = broadcast)
+    @SerialName("node_id") val nodeId: Int = 0, // 0 = broadcast ALL, 1..N = named node
+    val mac: String = "" // optional explicit MAC override
+)
+
+@Serializable
+data class NodeConfig(
+    val id: Int = 1,
+    val name: String = "Room 1",
+    val mac: String = "",
+    @SerialName("default_pin") val defaultPin: Int = 2,
+    @SerialName("active_low") val activeLow: Boolean = false
+)
+
+@Serializable
+data class NodeLiveStatus(
+    val id: Int = 0,
+    val name: String = "",
+    val mac: String = "",
+    @SerialName("live_mac") val liveMac: String = "",
+    @SerialName("default_pin") val defaultPin: Int = 2,
+    @SerialName("active_low") val activeLow: Boolean = false,
+    val online: Boolean = false,
+    val rssi: Int = 0,
+    @SerialName("last_seen_s") val lastSeenS: Int = -1
+)
+
+@Serializable
+data class NodesResponse(
+    @SerialName("hub_mac") val hubMac: String = "",
+    val channel: Int = 1,
+    val nodes: List<NodeLiveStatus> = emptyList(),
+    val discovered: List<NodeLiveStatus> = emptyList()
 )
 
 @Serializable
@@ -243,6 +274,7 @@ data class FullDeviceConfig(
     val mic: MicConfig = MicConfig(),
     val sr: SrConfig = SrConfig(),
     val led: LedConfig = LedConfig(),
+    val nodes: List<NodeConfig> = emptyList(),
     val commands: List<CommandItem> = emptyList()
 )
 

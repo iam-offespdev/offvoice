@@ -386,6 +386,7 @@ esp_err_t action_engine_test_json(const char *action_json, char *err_buf, size_t
     a.intensity = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "intensity")) ? v->valueint : 128;
     a.music_sync = cJSON_IsBool(v = cJSON_GetObjectItem(act, "music_sync")) && cJSON_IsTrue(v);
     a.op = cJSON_IsNumber(v = cJSON_GetObjectItem(act, "op")) ? v->valueint : 1;
+    a.node_id = (cJSON_IsNumber(v = cJSON_GetObjectItem(act, "node_id")) && v->valueint > 0) ? v->valueint : 0;
     if (cJSON_IsString(v = cJSON_GetObjectItem(act, "mac")) && v->valuestring[0]) {
         strncpy(a.mac, v->valuestring, sizeof(a.mac) - 1);
     }
