@@ -1,13 +1,58 @@
-# OffVoice — ESP32-S3 Offline Voice Control Ecosystem
+<div align="center">
 
-**Created by Abhishek** · 100% Offline · No Cloud · No Coding Required
+# OffVoice
 
-OffVoice is a complete offline speech recognition platform for **ESP32-S3 (16 MB Flash, 8 MB OPI PSRAM)** powered by **Espressif ESP-SR** (`WakeNet9` `"Hi ESP"` + `MultiNet7` English with on-device `flite_g2p`). It ships with:
+**100% Offline ESP32-S3 Voice Assistant & Multi-Room ESP-NOW Smart-Home Ecosystem**
 
-1. **ESP32-S3 Firmware** (`firmware/`) — wake word detection, custom speech command recognition, GPIO/relay/PWM/servo/buzzer/WS2812 action engine, NVS config store, built-in Wi-Fi Web Console, and USB-Serial-JTAG JSON bridge.
-2. **Web Flasher & Command Studio** (`web/`) — modern CRT-themed browser app (Green / Amber / Ice phosphor themes, no scanlines) with 1-click **Web Serial** USB flashing, live command editing, real-time mic signal analyzer, wiring guide, APK download, and contact page.
-3. **Native Android Companion App** (`android/`) — Kotlin + Jetpack Compose + Material 3 app supporting both **Wi-Fi HTTP** (`192.168.4.1` or LAN IP) and **USB OTG Serial** (`0x303A:0x1001`).
-4. **Prebuilt Binaries** (`web/firmware/` & `web/downloads/`) — ready-to-flash ESP32-S3 images and installable Android APK (`OffVoice-v1.0.apk`).
+*No Cloud · No Subscription · No Coding Required*
+
+![ESP-IDF](https://img.shields.io/badge/ESP--IDF-v5.3.1-E7352C?logo=espressif&logoColor=white)
+![Target](https://img.shields.io/badge/Hub-ESP32--S3%20(16MB%2F8MB)-00979D)
+![Nodes](https://img.shields.io/badge/Nodes-ESP32--C3%20%7C%20ESP32%20%7C%20ESP8266-334155)
+![Android](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?logo=android&logoColor=white)
+![Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-0F172A)
+
+**Created by Abhishek** · [Overview Deck (PDF)](./OffVoice_Concept_Overview.pdf) · [Download APK (14 MB)](./web/downloads/OffVoice-v1.0.apk) · [Agent Handoff](./HANDOFF.md)
+
+</div>
+
+---
+
+## Overview
+
+**OffVoice** turns an **ESP32-S3 (16 MB Flash, 8 MB OPI PSRAM)** and an **INMP441** microphone into a completely offline voice hub powered by **Espressif ESP-SR** (`WakeNet9` **`"Alexa"`** + `MultiNet7` English with on-device `flite_g2p`). It controls local peripherals (GPIO, relays, PWM, servo, buzzer, 17 WLED effects with music sync) and wireless **ESP-NOW** smart-home rooms across **ESP32-C3**, **ESP32**, **ESP32-S3**, and **ESP8266** nodes — with zero internet dependency.
+
+### Key Highlights
+
+- **Offline Voice Engine:** `WakeNet9` (`"Alexa"`) + `MultiNet7` supporting up to **80 custom English commands** (`DET_MODE_90` / `DET_MODE_95`), DC-blocker filter, and real-time mic diagnostics.
+- **Offline Speaker Verification (Voiceprint Lock):** On-device `16-D` speaker embedding (`5/5` enrollment, adaptive learning, adjustable strictness & lock toggle).
+- **Multi-Output Status Feedback:** Customizable cues across WS2812 RGB, single GPIO LED, 3 dedicated Wake/Listen/OK LEDs, buzzer chimes, and Night Mode.
+- **17 Built-in WLED Effects + Music Sync:** Onboard/strip WS2812 control driven directly by INMP441 audio levels.
+- **Multi-Room ESP-NOW Ecosystem:**
+  - Supports **ESP32-S3**, **ESP32 Classic**, **ESP32-C3**, and **ESP8266** nodes.
+  - **Node Roles:** `Relay / Output` (`1–8 CH`), `Sensor Node` (`0` relays allowed — live `temp`, `hum`, `pir`, `lux`, `bat`, `sens`), `Button / Remote`, and `Mixed (Out + Sensor)`.
+  - **Unified Kconfig C3 Node Firmware** (`firmware_node_c3/`) with Hub MAC allowlisting, strict `"op"` validation, automatic **1–13 channel discovery** (`ch_req`/`ch_ack`), broadcast heartbeats, and `8.5 dBm` (`34`) TX fix for ESP32-C3 SuperMini.
+  - **Standalone WLED / ESP-NOW Code Generator** (`web/espnow-generator.html`) generating **Official WLED 13-byte WiZmote** remote sketches, **Dual Bridge** (OffVoice + Push Button → WLED), `0–8` device nodes, and matching `remote.json`.
+- **Hardened Embedded HTTP API:** Optional constant-time token/PIN auth (`X-OffVoice-Token`), restricted CORS (no `*`), timeout retry cap (`3` retries), and masked Wi-Fi passwords (`"********"`) that are never overwritten on save.
+- **4 High-Contrast Themes:** **Light** (crisp high-contrast white), **White** (White Phosphor), **IBM** (Classic Amber), and **Green** (CRT Green default) across Web Studio, Generator, and Android (`WHT`/`GRN`/`AMB`/`ICE`).
+- **3 Interfaces, 1 Hub:** Browser **Web Flasher & Command Studio**, built-in offline **Wi-Fi Console** (`192.168.4.1`), and **Native Android Companion App** (Wi-Fi HTTP + USB OTG Serial).
+
+---
+
+## Prebuilt Releases
+
+Ready to flash and install without compiling from source:
+
+| Artifact | Path | Size | Notes |
+| --- | --- | --- | --- |
+| **Hub App Binary** | [`web/firmware/esp_voice_studio.bin`](./web/firmware/esp_voice_studio.bin) | `2.1 MB` | Flash at `0x20000` (preserves NVS) |
+| **Hub Merged Binary** | [`web/firmware/esp-voice-studio-merged.bin`](./web/firmware/esp-voice-studio-merged.bin) | `6.4 MB` | Full first-time image at `0x0` |
+| **SR Models** | [`web/firmware/srmodels.bin`](./web/firmware/srmodels.bin) | `3.2 MB` | `wn9_alexa` + `mn7_en` at `0x320000` |
+| **Node #1 (2-CH Relay)** | [`firmware_node_c3/node1_room1_relay.bin`](./firmware_node_c3/node1_room1_relay.bin) | `768 KB` | ESP32-C3, Active-LOW G21/G20 |
+| **Node #2 (Onboard LED)** | [`firmware_node_c3/node2_room2_onboard_led.bin`](./firmware_node_c3/node2_room2_onboard_led.bin) | `768 KB` | ESP32-C3, Active-LOW G8 |
+| **Android Companion APK** | [`web/downloads/OffVoice-v1.0.apk`](./web/downloads/OffVoice-v1.0.apk) | `14 MB` | Signed un-minified release APK (3 merged DEX, no R8) |
+
+> Scan [`web/downloads/offvoice-apk-qr.png`](./web/downloads/offvoice-apk-qr.png) or open the Web Studio sidebar to download the APK directly to your phone.
 
 ---
 
@@ -15,217 +60,189 @@ OffVoice is a complete offline speech recognition platform for **ESP32-S3 (16 MB
 
 ```text
 OffVoice/
-├── firmware/                     # ESP-IDF v5.3.1 firmware for ESP32-S3
-│   ├── CMakeLists.txt
-│   ├── partitions.csv            # 16MB Flash: NVS + 2.5MB app + 6MB SR model
+├── firmware/                     # ESP-IDF v5.3.1 Hub firmware (ESP32-S3)
+│   ├── partitions.csv            # 16 MB Flash layout (NVS + 3 MB app + SR models)
 │   ├── sdkconfig.defaults.esp32s3
 │   └── main/
 │       ├── main.c                # Boot, NVS, Wi-Fi AP/STA, HTTP + Serial + SR init
-│       ├── sr_engine.c/.h        # WakeNet9 + MultiNet7 + AFE (NS + AGC) pipeline
-│       ├── mic_i2s.c/.h          # INMP441 I2S 16kHz 32-bit mono capture + diagnostics
-│       ├── config_store.c/.h     # NVS JSON config persistence & validation
-│       ├── action_engine.c/.h    # GPIO/relay/PWM/servo/buzzer/WS2812 controller
-│       ├── web_server.c/.h       # Embedded HTTP REST API + offline UI server
-│       ├── web_ui_html.h         # Built-in 100% offline CRT Wi-Fi Console
+│       ├── sr_engine.c/.h        # WakeNet9 ("Alexa") + MultiNet7 + AFE pipeline
+│       ├── speaker_id.c/.h       # Offline 16-D Voiceprint Lock & auto-adapt
+│       ├── mic_i2s.c/.h          # INMP441 I2S capture + DC blocker + diagnostics
+│       ├── espnow_bridge.c/.h    # Multi-node ESP-NOW, sensor telemetry & ch_req/ch_ack
+│       ├── action_engine.c/.h    # GPIO/relay/PWM/servo/buzzer/scene/feedback engine
+│       ├── wled_fx.c/.h          # 17 WS2812 effects + INMP441 music sync
+│       ├── config_store.c/.h     # NVS JSON blob, validation, roles & secret masking
+│       ├── web_server.c/.h       # Auth-protected HTTP API + bounded body reader
+│       ├── web_ui_html.h         # Built-in 100% offline Wi-Fi Console
 │       └── serial_bridge.c/.h    # USB-Serial-JTAG JSON bridge (@@VS@@ protocol)
-├── web/                          # Browser Flasher & Live Studio (static site)
-│   ├── index.html
+├── firmware_node_c3/             # Unified ESP-IDF v5.3.1 ESP32-C3 Node firmware
+│   ├── main/
+│   │   ├── Kconfig.projbuild     # Node ID, name, MAC allowlist, pins & TX fix config
+│   │   └── main.c                # Unified 0–4 CH node w/ channel discovery & Hub auth
+│   ├── defaults_node1.conf       # Room 1 preset (2-CH relay G21 Fan / G20 Light)
+│   ├── defaults_node2.conf       # Room 2 preset (Onboard LED G8)
+│   └── *.bin                     # Prebuilt C3 node binaries
+├── web/                          # Static Web Studio & Flasher (GitHub Pages ready)
+│   ├── index.html                # Main Flasher, Studio, ESP-NOW, Scenes, Contact
+│   ├── espnow-generator.html     # Standalone ESP-NOW & Official WLED Code Generator
 │   ├── src/
-│   │   ├── app.js                # Studio logic, theme switcher, waveform, CRUD
+│   │   ├── app.js                # Studio logic, themes, sensor cards, .ino generator
 │   │   ├── flasher.js            # Web Serial esptool-js flasher
 │   │   ├── serial_client.js      # Serialized @@VS@@ USB JSON client
-│   │   └── styles.css            # Modern CRT phosphor themes (GRN / AMB / ICE)
-│   ├── firmware/                 # Exported ESP32-S3 binaries + manifest.json
-│   └── downloads/
-│       └── OffVoice-v1.0.apk     # Android companion app (Debug APK, 20 MB)
-├── android/                      # Android Studio project (Kotlin + Compose)
-│   ├── app/src/main/java/com/example/offvoice/
-│   │   ├── data/                 # Models, DataStore prefs, Wifi/USB transports, repo
-│   │   └── ui/                   # Dashboard, Audio & SR, Wi-Fi & Pin, Live Events
-│   ├── build.gradle.kts
-│   └── gradle/libs.versions.toml
-└── scripts/
-    └── export_firmware.sh        # Rebuild & export binaries + merged image + manifest
+│   │   └── styles.css            # Light / White / IBM / Green themes
+│   ├── firmware/                 # Exported Hub binaries + manifest.json
+│   └── downloads/                # OffVoice-v1.0.apk (14 MB) + QR code
+├── android/                      # Kotlin + Jetpack Compose + Material 3 app
+│   └── app/src/main/java/com/example/offvoice/
+│       ├── data/                 # Models, prefs, Wi-Fi (X-OffVoice-Token) & USB Serial
+│       └── ui/                   # Dashboard, Audio/Feedback/Voiceprint, ESP-NOW, WLED
+├── examples/espnow_node/         # Classic Arduino ESP-NOW example sketch
+├── scripts/export_firmware.sh    # Rebuild & export Hub binaries + merged image + manifest
+├── OffVoice_Concept_Overview.pdf # 7-slide architecture & concept presentation
+└── HANDOFF.md                    # Concise engineering handoff & hardware notes
 ```
 
 ---
 
-## Quick Start (No Build Required)
+## Quick Start
 
-### 1. Flash ESP32-S3 via Web Flasher
+### 1. Run Web Flasher & Studio
 ```bash
-cd web
-python3 -m http.server 8080
+python3 -m http.server 8080 --bind 127.0.0.1 --directory web
 ```
-Open **`http://localhost:8080`** in **Google Chrome** or **Microsoft Edge**:
-1. Connect ESP32-S3 via USB (native USB-Serial-JTAG `0x303A:0x1001`).
-2. Select **`115200 baud (Native USB)`** and check **Erase entire flash** for first-time setup.
-3. Click **Connect & Flash via USB**.
-   - *Tip:* If it does not enter download mode automatically, hold **BOOT**, tap **RST**, then release **BOOT**.
-4. After reboot, switch to **02 Command Studio** (USB) or connect to Wi-Fi **`VoiceStudio-XXXX`** (password: **`voicestudio`**) and open **`http://192.168.4.1`**.
+Open in **Chrome** or **Edge**:
+- **Web Studio & Flasher:** `http://127.0.0.1:8080/`
+- **ESP-NOW & WLED Code Generator:** `http://127.0.0.1:8080/espnow-generator.html`
+
+First-time Hub flash:
+1. Connect ESP32-S3 via native USB (`0x303A:0x1001`).
+2. Select **`115200 baud (Native USB)`** and click **Connect & Flash via USB**.
+   - *Tip:* If auto-reset fails, hold **BOOT**, tap **RST**, then release **BOOT**.
+3. Switch to **Command Studio** (USB) or connect to Wi-Fi **`VoiceStudio-XXXX`** (password: **`voicestudio`**) and open **`http://192.168.4.1`**.
 
 ### 2. Install the Android App
-- Download `web/downloads/OffVoice-v1.0.apk` (also linked inside the web app's sidebar and Wi-Fi Console tab).
-- Enable **Install unknown apps** and install.
-- Connect phone to **`VoiceStudio-XXXX`** Wi-Fi (`voicestudio`) or plug in the ESP32-S3 over USB OTG.
+1. Download [`OffVoice-v1.0.apk`](./web/downloads/OffVoice-v1.0.apk) (`14 MB`, un-minified release build).
+2. Enable **Install unknown apps** and install.
+3. Connect over **Wi-Fi** (`192.168.4.1` / LAN IP) or **USB OTG Serial**.
 
 ---
 
-## Hardware Wiring (Default)
+## Hardware Wiring (Hub Defaults)
 
 | Peripheral | Module Pin | ESP32-S3 Pin | Notes |
 | --- | --- | --- | --- |
-| **INMP441 Mic** | VDD / GND | `3V3` / `GND` | 3.3 V only |
-| **INMP441 Mic** | L/R | `GND` | Left channel (mono) |
-| **INMP441 Mic** | SCK (BCLK) | **`GPIO 4`** | Configurable in Studio |
-| **INMP441 Mic** | WS (LRC) | **`GPIO 5`** | Configurable in Studio |
-| **INMP441 Mic** | SD (DOUT) | **`GPIO 6`** | Configurable in Studio |
-| **Light / Relay 1** | Signal / IN1 | `GPIO 2` | `"turn on/off/toggle the light"` |
-| **Fan / Relay 2** | Signal / IN2 | `GPIO 15` | `"turn on/off fan"` |
-| **Servo Motor** | PWM | `GPIO 14` | `"open the door"` (120°) / `"close the door"` (0°) |
-| **Piezo Buzzer** | + Signal | `GPIO 16` | `"play a beep"` (2 kHz) |
-| **WS2812 RGB LED** | DIN | `GPIO 48` | Onboard DevKitC-1 RGB (`"turn on red/green/blue"`, `"all lights off"`) |
+| **INMP441 Mic** | VDD / GND / L/R | `3V3` / `GND` / `GND` | 3.3 V only, mono left channel |
+| **INMP441 Mic** | SCK / WS / SD | **`GPIO 4 / 5 / 6`** | Configurable in Studio |
+| **Status LED (GPIO)** | + / - | `GPIO 7` *(optional)* | Supports WS2812, single LED, or 3-LED mode |
+| **WS2812 RGB / Strip** | DIN | `GPIO 48` | 17 WLED effects + music sync |
+| **Default Light / Fan** | IN1 / IN2 | `GPIO 2` / `GPIO 15` | Configurable (`gpio_high` / `gpio_low` / `toggle`) |
+| **Servo / Buzzer** | Signal | `GPIO 14` / `GPIO 16` | Configurable per command |
 
-> **Warning:** Avoid **GPIOs `26–37`** — they are reserved internally for SPI Flash and Octal PSRAM on ESP32-S3.
-
-### 2-Channel Relay Module Notes
-OffVoice supports up to **24 GPIOs** (`MAX_GPIO_SLOTS = 24`).
-- Wire `IN1 -> GPIO 2`, `IN2 -> GPIO 15`, `GND -> ESP32 GND`, `VCC -> 5V` (confirm logic input accepts 3.3 V).
-- **Active-LOW relays** (`LOW = ON`, `HIGH = OFF`): set ON commands to **`gpio_low`** and OFF commands to **`gpio_high`**.
-- **Active-HIGH relays**: use default **`gpio_high`** (ON) and **`gpio_low`** (OFF).
-- **`gpio_toggle`** works for both! Test with relay LEDs before connecting AC mains.
-
----
-
-## Preloaded Default Commands (Wake Word: `"Hi ESP"`)
-
-| ID | Phrase | Action | GPIO / Details |
-| --- | --- | --- | --- |
-| 1 | `turn on the light` | `gpio_high` | GPIO 2 |
-| 2 | `turn off the light` | `gpio_low` | GPIO 2 |
-| 3 | `toggle the light` | `gpio_toggle` | GPIO 2 |
-| 4 | `turn on fan` | `gpio_high` | GPIO 15 |
-| 5 | `turn off fan` | `gpio_low` | GPIO 15 |
-| 6 | `open the door` | `servo` | GPIO 14 (120°) |
-| 7 | `close the door` | `servo` | GPIO 14 (0°) |
-| 8 | `play a beep` | `buzzer` | GPIO 16 (2000 Hz, 250 ms) |
-| 9 | `turn on red` | `rgb` | GPIO 48 (`#FF0000`) |
-| 10 | `turn on green` | `rgb` | GPIO 48 (`#00FF00`) |
-| 11 | `turn on blue` | `rgb` | GPIO 48 (`#0000FF`) |
-| 12 | `all lights off` | `rgb` | GPIO 48 (`#000000`) |
-
-Default SR settings: `min_prob = 0.20`, `listen_timeout_ms = 6000`, `continuous = true`, `mic_gain_pct = 200`.
+> **GPIO Safety Rules**
+> - **ESP32-S3:** Avoid `26–37` (internal Flash/PSRAM).
+> - **ESP32 Classic:** Avoid `6–11` (flash); `34–39` are input-only.
+> - **ESP32-C3:** Avoid `12–17` (flash); `18–19` are USB-JTAG; `2, 8, 9` are strapping pins.
+> - **ESP8266:** Valid `0–16`; avoid `6–11` (flash); `16 (D0)` has no `INPUT_PULLUP`; `0, 2, 15` are strapping pins.
 
 ---
 
 ## Building from Source
 
-### 1. ESP32-S3 Firmware (ESP-IDF v5.3.1)
+### 1. ESP32-S3 Hub Firmware (ESP-IDF v5.3.1)
 
-Large third-party components (`esp-sr` is ~273 MB) are excluded from Git via `.gitignore`. Place the required components inside `firmware/components/` before building:
+Place the required external components under `firmware/components/` (excluded from Git):
+- `esp-sr` (v2.x — `wn9_alexa` + `mn7_en` + `flite_g2p`)
+- `espressif__cjson`, `espressif__dl_fft`, `espressif__esp-dsp`, `led_strip`
 
-- [`espressif/esp-sr`](https://github.com/espressif/esp-sr) (v2.x, ESP32-S3 `wn9_hiesp` + `mn7_en` + `flite_g2p`)
-- `espressif__cjson` (`espressif/cjson` `1.7.19~2`)
-- `espressif__dl_fft` (`espressif/dl_fft` `0.8.0`)
-- `espressif__esp-dsp` (`espressif/esp-dsp` `1.8.0`)
-- `led_strip` (`espressif/led_strip`)
-
-Then build & flash:
 ```bash
 source /path/to/esp-idf-v5.3.1/export.sh
-cd firmware
-idf.py set-target esp32s3
-idf.py -DSDKCONFIG_DEFAULTS=sdkconfig.defaults.esp32s3 build
-idf.py -p /dev/ttyACM0 flash monitor
+./scripts/export_firmware.sh --rebuild
 ```
-
-To regenerate the static binaries in `web/firmware/` (including `esp-voice-studio-merged.bin` and `manifest.json`):
+To update **only the app** on an existing board **without wiping NVS**:
 ```bash
-IDF_EXPORT=/path/to/esp-idf-v5.3.1/export.sh ./scripts/export_firmware.sh --rebuild
+python3 -m esptool --chip esp32s3 --port /dev/ttyACM0 -b 460800 \
+  write_flash 0x20000 web/firmware/esp_voice_studio.bin
 ```
 
-> **Note:** After upgrading firmware over an older board, click **Factory Reset** once in the Studio UI so old NVS settings (like old `min_prob` or 2-word commands) are replaced with the new defaults.
+### 2. ESP32-C3 Node Firmware (Unified Kconfig)
 
-### 2. Android Companion App
+```bash
+source /path/to/esp-idf-v5.3.1/export.sh
+cd firmware_node_c3
 
-Requirements: **Android Studio** (JDK 11+, Android SDK 35/37).
+# Room 1 (2-CH Active-LOW Relay: G21 Fan, G20 Light)
+idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;defaults_node1.conf" build
 
-1. Open the **`android/`** directory in Android Studio.
-2. Sync Gradle and wait for dependencies (`usb-serial-for-android`, OkHttp, Compose, DataStore, Navigation, kotlinx.serialization).
-3. Run on a device or build an APK from CLI:
-   ```bash
-   cd android
-   ./gradlew :app:assembleDebug
-   ```
-   Output: `android/app/build/outputs/apk/debug/app-debug.apk`.
-4. To update the downloadable APK on the website, copy it to `web/downloads/OffVoice-v1.0.apk`.
+# Room 2 (Onboard Blue LED: G8)
+idf.py -DSDKCONFIG_DEFAULTS="sdkconfig.defaults;defaults_node2.conf" build
 
-### 3. Web Flasher & Studio (No Build Step)
+# Flash over USB-Serial-JTAG (recommended watchdog_reset)
+python3 -m esptool --chip esp32c3 --port /dev/ttyACM0 --after watchdog_reset \
+  write_flash 0x0 build/bootloader/bootloader.bin \
+              0x8000 build/partition_table/partition-table.bin \
+              0x10000 build/offvoice_node_c3.bin
+```
 
-`web/` is pure HTML/CSS/ES modules — host it on **GitHub Pages**, **Netlify**, **Vercel**, or locally via `python3 -m http.server 8080`.
-> Web Serial requires **`localhost`** or **`HTTPS`** in desktop Chrome or Edge.
+### 3. Official WLED Integration
+
+Open **`web/espnow-generator.html`** → select **`Node 3: WLED + OffVoice Dual (G2)`** (or **`WLED Remote Only`**) to generate:
+- Arduino `.ino` emitting exact **13-byte WiZmote ESP-NOW packets** (optional OffVoice bridge + heartbeat)
+- Matching **`remote.json`** for `http://<wled-ip>/edit`
+
+In Official WLED (`Config → WiFi Setup`): enable **Disable WiFi Sleep**, enable **Wireless Remote / ESP-NOW**, match the Wi-Fi channel, press the button once, and click **`+`** next to **Last device seen**.
+
+### 4. Android Companion App
+
+```bash
+cd android
+ANDROID_HOME=/path/to/Android/Sdk ./gradlew assembleRelease --no-daemon --no-configuration-cache
+```
+> Keep the release build **un-minified** (no R8) unless custom ProGuard keep rules are configured and verified.
 
 ---
 
-## API & Protocol Reference
+## REST API & Serial Protocol
 
-### Wi-Fi HTTP REST API (Port 80)
+### HTTP REST API (Port 80)
 
-| Method & Path | Purpose |
+When `wifi.api_pin` is configured, all `/api/*` endpoints require header **`X-OffVoice-Token: <pin>`** (or `?token=<pin>`). CORS is restricted to `http://192.168.4.1`, `http://127.0.0.1`, and `http://localhost`.
+
+| Endpoint | Description |
 | --- | --- |
-| `GET /` | Built-in offline CRT Wi-Fi Console (`web_ui_html.h`) |
-| `GET /api/status` | Live state (`fw_version`, `listening`, `mic_rms`, `wakenet`, `multinet`, `active_commands`, `last_command`, `last_prob`, `ap_ssid`, `ap_ip`, `sta_ip`, `uptime_s`, `free_heap`, `free_psram`, `reload_errors`) |
-| `GET /api/events` | Last 32 events (`ts_ms` boot uptime, `kind`, `text`, `cmd_id`, `prob`) |
-| `GET /api/mic_test` | Probes LEFT & RIGHT I2S slots, returns `verdict`, `hint`, `left`/`right` stats |
-| `GET /api/config` | Full NVS JSON config (`device_name`, `wifi`, `mic`, `sr`, `commands`) |
-| `POST /api/config` | Validate & save full config; returns `{ ok, reboot_required, error }` |
-| `POST /api/test` | Execute a single `action` object immediately |
-| `POST /api/reset` | Restore default commands & settings |
-| `POST /api/reboot` | Restart ESP32-S3 |
+| `GET /` | Offline Wi-Fi Console (`web_ui_html.h`) |
+| `GET /api/status` | Runtime telemetry (mic RMS, SR state, heap/PSRAM, IP, uptime) |
+| `GET /api/events` | Recent wake/command/system events |
+| `GET /api/mic_test` | I2S LEFT/RIGHT slot diagnostic & verdict |
+| `GET / POST /api/config` | Load/save NVS JSON config (`ap_pass`/`sta_pass`/`api_pin` masked as `"********"`) |
+| `GET / POST /api/led` | WLED effect, color, brightness & music sync |
+| `GET /api/nodes` | ESP-NOW nodes, online status, RSSI, state mask, `role` & live `sensors` |
+| `GET / POST /api/speaker` | Voiceprint Lock status & settings |
+| `POST /api/speaker/enroll` \| `/reset` | Start enrollment (`5/5`) or clear voiceprint |
+| `POST /api/test` | Trigger a single action immediately (`op`: `0`=OFF, `1`=ON, `2`=TOGGLE) |
+| `POST /api/reset` \| `/reboot` | Factory reset config or restart Hub |
 
 ### USB Serial JSON Bridge (`115200 baud`, prefix `@@VS@@`)
 
-Send newline-terminated JSON:
-- `{"cmd":"ping"}`
-- `{"cmd":"get_status"}`
-- `{"cmd":"get_config"}`
-- `{"cmd":"set_config","data":{...}}`
-- `{"cmd":"test_action","action":{...}}`
-- `{"cmd":"mic_test"}`
-- `{"cmd":"reset_config"}`
-- `{"cmd":"reboot"}`
+Send newline-delimited JSON: `ping`, `get_status`, `get_config`, `set_config`, `test_action`, `mic_test`, `get_led`, `set_led`, `get_nodes`, `get_speaker`, `set_speaker`, `spk_enroll`, `spk_reset`, `reset_config`, `reboot`. Responses are prefixed with `@@VS@@`.
 
-Responses start with `@@VS@@` (e.g. `@@VS@@{"type":"status","data":{...}}`). Lines without `@@VS@@` are standard ESP-IDF log output.
+### ESP-NOW Heartbeat & Discovery JSON
+
+- **Heartbeat (Broadcast `FF:FF:FF:FF:FF:FF`):**
+  `{"v":1,"hb":1,"id":3,"name":"Room 3","st":0,"temp":28.4,"hum":61,"pir":1,"lux":120,"bat":95}`
+- **Channel Discovery:** Node broadcasts `{"v":1,"ch_req":1,"id":<id>}` → Hub replies `{"v":1,"ch_ack":1,"ch":<ch>,"id":<id>}`.
 
 ---
 
-## How to Modify & Customize
+## Key Limits
 
-- **Change default commands / thresholds:** Edit `load_defaults()` in `firmware/main/config_store.c` and rebuild.
-- **Adjust SR pipeline (WakeNet / MultiNet / AFE NS & AGC):** Edit `firmware/main/sr_engine.c`.
-- **Add new hardware actions:** Extend `action_engine_execute()` in `firmware/main/action_engine.c` and add the type string in `web/src/app.js`, `firmware/main/web_ui_html.h`, and `android/.../Models.kt`.
-- **Customize CRT themes:** Edit `:root` / `[data-theme="green|amber|ice"]` CSS variables in `web/src/styles.css`, `firmware/main/web_ui_html.h`, and `android/.../CrtTheme.kt`.
-- **Tune MultiNet7 recognition accuracy:**
-  - Use **3–4 word distinct English phrases** (e.g. `"turn on blue"` scores higher than `"blue light"`).
-  - Run **Mic Test** first — `mic_i2s.c` shifts `r >> 15` (2× base gain), so `gain_pct = 200` equals 4× total gain. Avoid clipping (`±32700`).
-  - Typical `min_prob`: `0.15` (sensitive), `0.20` (balanced), `0.25+` (strict).
+- **Max Voice Commands:** `80` (`2..63` chars, English letters & spaces)
+- **Max ESP-NOW Nodes:** `16` (`0–8` outputs for `sensor`/`remote`, `1–8` for `relay`/`multi`)
+- **Max Scenes:** `12` (up to `6` steps each)
+- **Mic Gain:** `10–500%` · **Listen Timeout:** `2000–20000 ms` · **Min Prob:** `0.05–0.99`
+- **Action Types:** `gpio_high`, `gpio_low`, `gpio_toggle`, `gpio_pulse`, `pwm`, `servo`, `buzzer`, `rgb`, `wled`, `espnow`, `scene`, `feedback`, `log_only`
 
 ---
 
-## Key Validation Rules
+## Contact
 
-- **Max commands:** `32`
-- **Phrase:** English letters & spaces only, length `2..63`
-- **Safe GPIOs:** `0..48` (blocked: `26..37`); `status_led_pin` allows `-1` to disable
-- **Mic Gain:** `10..500%` · **Timeout:** `2000..20000 ms` · **Min Prob:** `0.05..0.99`
-- **SoftAP Password:** empty (open) or `>= 8` characters
-- **Action Types:** `gpio_high`, `gpio_low`, `gpio_toggle`, `gpio_pulse`, `pwm`, `servo`, `buzzer`, `rgb`, `log_only`
-
----
-
-## Contact & Credits
-
-**Created by Abhishek**
-
-- **Email:** [iam.abhishekkumar.dev@gmail.com](mailto:iam.abhishekkumar.dev@gmail.com)
-
+**Created by Abhishek** · [iam.abhishekkumar.dev@gmail.com](mailto:iam.abhishekkumar.dev@gmail.com)
