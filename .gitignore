@@ -31,3 +31,6 @@ Thumbs.db
 *.swo
 __pycache__/
 *.pyc
+
+# Local-only AI agent handoff notes (kept on disk, not published)
+HANDOFF.md

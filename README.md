@@ -12,7 +12,7 @@
 ![Android](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?logo=android&logoColor=white)
 ![Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-0F172A)
 
-**Created by Abhishek** · [Overview Deck (PDF)](./OffVoice_Concept_Overview.pdf) · [Download APK (14 MB)](./web/downloads/OffVoice-v1.0.apk) · [Agent Handoff](./HANDOFF.md)
+**Created by Abhishek** · [Overview Deck (PDF)](./OffVoice_Concept_Overview.pdf) · [Download APK (14 MB)](./web/downloads/OffVoice-v1.0.apk)
 
 </div>
 
@@ -98,8 +98,7 @@ OffVoice/
 │       └── ui/                   # Dashboard, Audio/Feedback/Voiceprint, ESP-NOW, WLED
 ├── examples/espnow_node/         # Classic Arduino ESP-NOW example sketch
 ├── scripts/export_firmware.sh    # Rebuild & export Hub binaries + merged image + manifest
-├── OffVoice_Concept_Overview.pdf # 7-slide architecture & concept presentation
-└── HANDOFF.md                    # Concise engineering handoff & hardware notes
+└── OffVoice_Concept_Overview.pdf # 7-slide architecture & concept presentation
 ```
 
 ---
