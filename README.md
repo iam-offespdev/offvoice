@@ -31,6 +31,10 @@
 
 | Feature | Cloud Speakers (Alexa / Google) | **OffVoice** |
 | --- | --- | --- |
+| **Hardware Cost (Hub)** | ₹3,500–₹10,000+ ($40–$100+) | **~₹450–₹650 (~$6–$8)** (ESP32-S3 + INMP441) |
+| **Extra Room Node Cost** | ₹1,500–₹3,000+ per smart plug/hub | **~₹150–₹250 (~$2–$3)** (ESP32-C3 / ESP8266) |
+| **Resources Used** | Multi-core SoC + huge cloud GPU clusters | **Single 240 MHz chip · 8 MB PSRAM · 2.1 MB app (33% free)** |
+| **Power Consumption** | ~3–8 W+ always-on | **< 0.6 W typical idle** (USB 5 V) |
 | **Internet Required** | Yes (stops when Wi-Fi drops) | **No — 100% Offline** |
 | **Audio Privacy** | Uploaded to cloud servers | **Never leaves the ESP32-S3** |
 | **Monthly Fee / API Keys** | Subscription / cloud accounts | **₹0 / Free forever** |
@@ -38,6 +42,8 @@
 | **Voiceprint Lock** | Cloud-side accounts | **On-device 16-D lock (`5/5` enroll)** |
 | **Multi-Room & WLED** | Cloud bridge / extra hubs | **Built-in ESP-NOW + Official WLED bridge** |
 | **Setup & Flashing** | App + account pairing | **Chrome Web Flasher (no download!)** |
+
+> **All of this on one tiny microcontroller:** WakeNet9 (`"Alexa"`) + MultiNet7 (80 commands) + 16-D Voiceprint Lock + 17 WLED effects with FFT music sync + offline Wi-Fi Web UI + hardened REST API + 16-node ESP-NOW hub — all inside **2.1 MB** of app flash!
 
 ---
 
