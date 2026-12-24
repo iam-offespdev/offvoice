@@ -12,9 +12,29 @@
 ![Android](https://img.shields.io/badge/Android-Kotlin%20%2B%20Compose-3DDC84?logo=android&logoColor=white)
 ![Offline](https://img.shields.io/badge/Privacy-100%25%20Offline-0F172A)
 
-**Created by Abhishek** · [Overview Deck (PDF)](./OffVoice_Concept_Overview.pdf) · [Download APK (14 MB)](./web/downloads/OffVoice-v1.0.apk)
+**Created by Abhishek** · [Live Web Flasher](https://iam-offespdev.github.io/offvoice/) · [WLED Code Gen](https://iam-offespdev.github.io/offvoice/espnow-generator.html) · [Overview Deck (PDF)](./OffVoice_Concept_Overview.pdf) · [Download APK (14 MB)](./web/downloads/OffVoice-v1.0.apk)
+
+<br>
+
+<img src="./docs/assets/offvoice-hero.jpg" alt="OffVoice ESP32-S3 Offline Voice Assistant" width="880" />
 
 </div>
+
+---
+
+## Why OffVoice vs Cloud Smart Speakers?
+
+| Feature | Cloud Speakers (Alexa / Google) | **OffVoice** |
+| --- | --- | --- |
+| **Internet Required** | Yes (stops when Wi-Fi drops) | **No — 100% Offline** |
+| **Audio Privacy** | Uploaded to cloud servers | **Never leaves the ESP32-S3** |
+| **Monthly Fee / API Keys** | Subscription / cloud accounts | **₹0 / Free forever** |
+| **Custom Commands** | Skills / routines / coding | **Up to 80 phrases (no coding)** |
+| **Voiceprint Lock** | Cloud-side accounts | **On-device 16-D lock (`5/5` enroll)** |
+| **Multi-Room & WLED** | Cloud bridge / extra hubs | **Built-in ESP-NOW + Official WLED bridge** |
+| **Setup & Flashing** | App + account pairing | **Chrome Web Flasher (1 click)** |
+
+> **Demo GIF tip:** Record a 20–30 s offline demo showing router-off voice control and replace/append it right below the hero image for even more impact!
 
 ---
 
@@ -33,6 +53,10 @@
   - **Node Roles:** `Relay / Output` (`1–8 CH`), `Sensor Node` (`0` relays allowed — live `temp`, `hum`, `pir`, `lux`, `bat`, `sens`), `Button / Remote`, and `Mixed (Out + Sensor)`.
   - **Unified Kconfig C3 Node Firmware** (`firmware_node_c3/`) with Hub MAC allowlisting, strict `"op"` validation, automatic **1–13 channel discovery** (`ch_req`/`ch_ack`), broadcast heartbeats, and `8.5 dBm` (`34`) TX fix for ESP32-C3 SuperMini.
   - **Standalone WLED / ESP-NOW Code Generator** (`web/espnow-generator.html`) generating **Official WLED 13-byte WiZmote** remote sketches, **Dual Bridge** (OffVoice + Push Button → WLED), `0–8` device nodes, and matching `remote.json`.
+
+<p align="center">
+  <img src="./docs/assets/offvoice-rooms.jpg" alt="Multi-Room ESP-NOW Smart Home Concept" width="760" />
+</p>
 - **Hardened Embedded HTTP API:** Optional constant-time token/PIN auth (`X-OffVoice-Token`), restricted CORS (no `*`), timeout retry cap (`3` retries), and masked Wi-Fi passwords (`"********"`) that are never overwritten on save.
 - **4 High-Contrast Themes:** **Light** (crisp high-contrast white), **White** (White Phosphor), **IBM** (Classic Amber), and **Green** (CRT Green default) across Web Studio, Generator, and Android (`WHT`/`GRN`/`AMB`/`ICE`).
 - **3 Interfaces, 1 Hub:** Browser **Web Flasher & Command Studio**, built-in offline **Wi-Fi Console** (`192.168.4.1`), and **Native Android Companion App** (Wi-Fi HTTP + USB OTG Serial).
