@@ -1,0 +1,96 @@
+menu "OffVoice ESP-NOW Node Configuration"
+
+    config OV_NODE_ID
+        int "Node ID (1-250)"
+        range 1 250
+        default 2
+
+    config OV_NODE_NAME
+        string "Node Name"
+        default "Room 2"
+
+    config OV_DEFAULT_CHANNEL
+        int "Fallback Wi-Fi / ESP-NOW Channel (1-13)"
+        range 1 13
+        default 1
+
+    config OV_AUTO_CH_SCAN
+        bool "Auto-discover Hub channel on boot (ch_req/ch_ack)"
+        default y
+
+    config OV_HUB_STA_MAC
+        string "Trusted Hub STA MAC"
+        default "68:9D:D2:C3:48:C8"
+
+    config OV_HUB_AP_MAC
+        string "Trusted Hub SoftAP MAC"
+        default "68:9D:D2:C3:48:C9"
+
+    config OV_ACTIVE_LOW
+        bool "Outputs are Active-LOW (blue relays / C3 onboard LED)"
+        default y
+
+    config OV_TX_POWER_FIX
+        bool "Cap ESP32-C3 TX power to 8.5 dBm (34) for stability"
+        default y
+
+    config OV_HEARTBEAT_MS
+        int "Heartbeat interval (ms)"
+        range 2000 60000
+        default 10000
+
+    config OV_BOOT_BLINKS
+        int "Quick boot blinks on CH1 (0-5)"
+        range 0 5
+        default 2
+
+    config OV_CH_COUNT
+        int "Number of output channels (0-4)"
+        range 0 4
+        default 1
+
+    config OV_CH1_PIN
+        int "CH1 GPIO pin"
+        depends on OV_CH_COUNT >= 1
+        range 0 21
+        default 8
+
+    config OV_CH1_LABEL
+        string "CH1 label"
+        depends on OV_CH_COUNT >= 1
+        default "Onboard LED"
+
+    config OV_CH2_PIN
+        int "CH2 GPIO pin"
+        depends on OV_CH_COUNT >= 2
+        range 0 21
+        default 20
+
+    config OV_CH2_LABEL
+        string "CH2 label"
+        depends on OV_CH_COUNT >= 2
+        default "Light"
+
+    config OV_CH3_PIN
+        int "CH3 GPIO pin"
+        depends on OV_CH_COUNT >= 3
+        range 0 21
+        default 4
+
+    config OV_CH3_LABEL
+        string "CH3 label"
+        depends on OV_CH_COUNT >= 3
+        default "Relay 3"
+
+    config OV_CH4_PIN
+        int "CH4 GPIO pin"
+        depends on OV_CH_COUNT >= 4
+        range 0 21
+        default 5
+
+    config OV_CH4_LABEL
+        string "CH4 label"
+        depends on OV_CH_COUNT >= 4
+        default "Relay 4"
+
+endmenu

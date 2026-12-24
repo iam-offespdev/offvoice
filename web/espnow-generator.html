@@ -1,0 +1,1514 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="green">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>OffVoice — ESP-NOW Node &amp; WLED Code Generator</title>
+<style>
+  :root,
+  html[data-theme="green"] {
+    --bg: #050806;
+    --panel: #0a110d;
+    --panel-2: #0f1913;
+    --border: #1d3627;
+    --text: #d7ffe7;
+    --muted: #7ab392;
+    --accent: #34f586;
+    --accent-dim: rgba(52, 245, 134, 0.14);
+    --warn: #f7c948;
+    --warn-dim: rgba(247, 201, 72, 0.14);
+    --err: #ff6b6b;
+    --err-dim: rgba(255, 107, 107, 0.14);
+    --code-bg: #030604;
+  }
+  html[data-theme="amber"] {
+    --bg: #090603;
+    --panel: #120c06;
+    --panel-2: #191008;
+    --border: #3d2a12;
+    --text: #ffe8c2;
+    --muted: #b88f5a;
+    --accent: #ffae24;
+    --accent-dim: rgba(255, 174, 36, 0.15);
+    --warn: #ffd166;
+    --warn-dim: rgba(255, 209, 102, 0.14);
+    --err: #ff6b6b;
+    --err-dim: rgba(255, 107, 107, 0.14);
+    --code-bg: #060402;
+  }
+  html[data-theme="white"] {
+    --bg: #08090b;
+    --panel: #101216;
+    --panel-2: #171a20;
+    --border: #2c313b;
+    --text: #edf0f5;
+    --muted: #9aa3b2;
+    --accent: #edf0f5;
+    --accent-dim: rgba(237, 240, 245, 0.13);
+    --warn: #f7c948;
+    --warn-dim: rgba(247, 201, 72, 0.14);
+    --err: #ff6b6b;
+    --err-dim: rgba(255, 107, 107, 0.14);
+    --code-bg: #050608;
+  }
+  html[data-theme="light"] {
+    --bg: #eef2f6;
+    --panel: #ffffff;
+    --panel-2: #f4f6fa;
+    --border: rgba(15, 23, 42, 0.22);
+    --text: #0b0f19;
+    --muted: #4b5a70;
+    --accent: #0f172a;
+    --accent-dim: rgba(15, 23, 42, 0.09);
+    --warn: #8a4f00;
+    --warn-dim: rgba(154, 90, 0, 0.10);
+    --err: #b41928;
+    --err-dim: rgba(189, 30, 46, 0.10);
+    --code-bg: #f8fafc;
+  }
+
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    padding: 0;
+    background: var(--bg);
+    color: var(--text);
+    font-family: "JetBrains Mono", "Fira Code", ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    font-size: 13px;
+    line-height: 1.45;
+  }
+  .app {
+    max-width: 1380px;
+    margin: 0 auto;
+    padding: 16px;
+  }
+  header {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: space-between;
+    gap: 12px;
+    padding: 14px 16px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    margin-bottom: 14px;
+  }
+  .brand h1 {
+    margin: 0;
+    font-size: 16px;
+    color: var(--accent);
+    letter-spacing: 0.4px;
+  }
+  .brand p {
+    margin: 2px 0 0;
+    color: var(--muted);
+    font-size: 11px;
+  }
+  .themes {
+    display: flex;
+    gap: 6px;
+    align-items: center;
+  }
+  .btn {
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 7px;
+    padding: 6px 11px;
+    font: inherit;
+    font-size: 12px;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+  }
+  .btn:hover { border-color: var(--accent); }
+  .btn.active, .btn.primary {
+    background: var(--accent-dim);
+    border-color: var(--accent);
+    color: var(--accent);
+    font-weight: 600;
+  }
+  .btn.danger {
+    color: var(--err);
+    border-color: rgba(255, 107, 107, 0.35);
+    padding: 4px 8px;
+  }
+  .btn.xs { padding: 4px 8px; font-size: 11px; }
+
+  .presets {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+    align-items: center;
+    margin-bottom: 14px;
+    padding: 10px 12px;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+  }
+  .presets .lbl { color: var(--muted); font-size: 11px; margin-right: 4px; }
+
+  .layout {
+    display: grid;
+    grid-template-columns: minmax(340px, 470px) minmax(0, 1fr);
+    gap: 14px;
+    align-items: start;
+  }
+  @media (max-width: 960px) {
+    .layout { grid-template-columns: 1fr; }
+  }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 10px;
+    padding: 14px;
+    min-width: 0;
+  }
+  .card h2 {
+    margin: 0 0 10px;
+    font-size: 13px;
+    color: var(--accent);
+    text-transform: uppercase;
+    letter-spacing: 0.6px;
+  }
+  .tabs {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 6px;
+    margin-bottom: 12px;
+  }
+  .tabs .btn {
+    text-align: center;
+    padding: 8px 6px;
+    font-size: 11px;
+  }
+
+  .grid2 {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 9px;
+  }
+  .grid3 {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: 9px;
+  }
+  .field { display: flex; flex-direction: column; gap: 4px; margin-bottom: 9px; min-width: 0; }
+  .field label { font-size: 11px; color: var(--muted); }
+  .field input, .field select {
+    width: 100%;
+    min-width: 0;
+    background: var(--panel-2);
+    color: var(--text);
+    border: 1px solid var(--border);
+    border-radius: 6px;
+    padding: 6px 8px;
+    font: inherit;
+    font-size: 12px;
+  }
+  .field input:focus, .field select:focus {
+    outline: none;
+    border-color: var(--accent);
+  }
+  .checks {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    margin: 6px 0 12px;
+  }
+  .check {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 12px;
+    color: var(--text);
+    cursor: pointer;
+  }
+  .check input { accent-color: var(--accent); }
+
+  .section-hdr {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin: 12px 0 8px;
+    padding-top: 10px;
+    border-top: 1px solid var(--border);
+  }
+  .section-hdr span { font-size: 12px; color: var(--accent); font-weight: 600; }
+
+  .item-row {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 8px;
+    margin-bottom: 8px;
+  }
+  .item-top {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 6px;
+    margin-bottom: 6px;
+  }
+  .item-top strong { font-size: 11px; color: var(--accent); }
+  .item-grid {
+    display: grid;
+    grid-template-columns: 78px 1fr;
+    gap: 6px;
+  }
+  .item-grid-3 {
+    display: grid;
+    grid-template-columns: 72px 72px 1fr;
+    gap: 6px;
+  }
+  .item-row .field { margin-bottom: 5px; }
+
+  .alerts { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; }
+  .alert {
+    padding: 8px 10px;
+    border-radius: 7px;
+    font-size: 11.5px;
+    border: 1px solid;
+  }
+  .alert.warn { background: var(--warn-dim); border-color: rgba(247, 201, 72, 0.45); color: var(--warn); }
+  .alert.err { background: var(--err-dim); border-color: rgba(255, 107, 107, 0.45); color: var(--err); }
+  .alert.ok { background: var(--accent-dim); border-color: rgba(52, 245, 134, 0.35); color: var(--accent); }
+
+  .out-bar {
+    display: flex;
+    flex-wrap: wrap;
+    justify-content: space-between;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+  }
+  .out-tabs { display: flex; gap: 6px; flex-wrap: wrap; }
+  .out-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+  pre.code {
+    margin: 0;
+    padding: 12px;
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: auto;
+    max-height: 70vh;
+    font-size: 12px;
+    line-height: 1.48;
+    color: var(--text);
+    white-space: pre;
+    tab-size: 2;
+  }
+  .guide {
+    background: var(--panel-2);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 14px;
+    line-height: 1.6;
+  }
+  .guide h3 { margin: 12px 0 6px; color: var(--accent); font-size: 13px; }
+  .guide h3:first-child { margin-top: 0; }
+  .guide ol, .guide ul { margin: 4px 0 8px 18px; padding: 0; }
+  .guide code {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 11.5px;
+  }
+  .toast {
+    position: fixed;
+    bottom: 16px;
+    right: 16px;
+    background: var(--panel-2);
+    color: var(--accent);
+    border: 1px solid var(--accent);
+    border-radius: 8px;
+    padding: 8px 14px;
+    font-size: 12px;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.2s;
+  }
+  .toast.show { opacity: 1; }
+  .hidden { display: none !important; }
+  .hint { font-size: 11px; color: var(--muted); }
+</style>
+</head>
+<body>
+<div class="app">
+  <header>
+    <div class="brand">
+      <h1>&gt;_ OffVoice ESP-NOW Node &amp; WLED Code Generator</h1>
+      <p>100% Offline &bull; Multi-CH Relays + Official WLED WiZmote Remote + OffVoice Dual Bridge &bull; ESP32-C3 / ESP32 / ESP8266</p>
+    </div>
+    <div class="themes">
+      <span class="hint">Theme:</span>
+      <button class="btn xs" data-set-theme="light">Light</button>
+      <button class="btn xs" data-set-theme="white">White</button>
+      <button class="btn xs" data-set-theme="amber">IBM</button>
+      <button class="btn xs active" data-set-theme="green">Green</button>
+    </div>
+  </header>
+
+  <div class="presets">
+    <span class="lbl">Quick Presets:</span>
+    <button class="btn xs" id="presetNode3Dual">Node 3: WLED + OffVoice Dual (G2)</button>
+    <button class="btn xs" id="presetWledRemote">WLED Remote Only (C3 G4)</button>
+    <button class="btn xs" id="presetNode1">Node 1: 2-CH Relay (G21/G20)</button>
+    <button class="btn xs" id="presetNode2">Node 2: Onboard LED (G8)</button>
+  </div>
+
+  <div class="layout">
+    <!-- LEFT CONFIG -->
+    <div class="card">
+      <h2>Node Configuration</h2>
+
+      <div class="tabs">
+        <button class="btn active" data-mode="dual_bridge">Dual Bridge<br><span class="hint">OffVoice &rarr; WLED</span></button>
+        <button class="btn" data-mode="wled_remote">WLED Remote<br><span class="hint">Button &rarr; WLED</span></button>
+        <button class="btn" data-mode="offvoice_relay">OffVoice Node<br><span class="hint">0–8 CH Devices</span></button>
+      </div>
+
+      <div class="grid2">
+        <div class="field">
+          <label for="nodeId">Node ID</label>
+          <input id="nodeId" type="number" min="1" max="250" value="3">
+        </div>
+        <div class="field">
+          <label for="nodeName">Node Name</label>
+          <input id="nodeName" type="text" maxlength="20" value="Room 3 WLED">
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="field">
+          <label for="boardType">Board / Chip</label>
+          <select id="boardType">
+            <option value="esp32c3">ESP32-C3 Mini / SuperMini</option>
+            <option value="esp32">ESP32 DevKit</option>
+            <option value="esp8266">ESP8266 (D1 Mini / NodeMCU)</option>
+          </select>
+        </div>
+        <div class="field">
+          <label for="wifiChannel">Wi-Fi / ESP-NOW Channel</label>
+          <input id="wifiChannel" type="number" min="1" max="13" value="1">
+        </div>
+      </div>
+
+      <div class="grid2" id="macRow">
+        <div class="field">
+          <label for="targetWledMac">Target WLED MAC (blank = Broadcast)</label>
+          <input id="targetWledMac" type="text" value="FF:FF:FF:FF:FF:FF" placeholder="FF:FF:FF:FF:FF:FF">
+        </div>
+        <div class="field" id="hubMacField">
+          <label for="hubMac">OffVoice Hub MAC (ref)</label>
+          <input id="hubMac" type="text" value="68:9D:D2:C3:48:C9">
+        </div>
+      </div>
+
+      <div class="grid3">
+        <div class="field">
+          <label for="debounceMs">Debounce (ms)</label>
+          <input id="debounceMs" type="number" min="10" max="300" value="50">
+        </div>
+        <div class="field">
+          <label for="longPressMs">Long Press (ms)</label>
+          <input id="longPressMs" type="number" min="400" max="5000" value="1200">
+        </div>
+        <div class="field">
+          <label for="hbMs">Heartbeat (ms)</label>
+          <input id="hbMs" type="number" min="2000" max="60000" value="10000">
+        </div>
+      </div>
+
+      <div class="checks">
+        <label class="check"><input id="txFixC3" type="checkbox" checked> Enable ESP32-C3 TX Power Fix (<code>8.5 dBm = 34</code>)</label>
+        <label class="check" id="relayActiveLowWrap"><input id="relayActiveLow" type="checkbox" checked> Relay / LED Active-LOW (blue relay / C3 onboard LED)</label>
+        <label class="check" id="sendHbInRemoteWrap"><input id="sendHbInRemote" type="checkbox" checked> Also send OffVoice Hub broadcast heartbeat</label>
+      </div>
+
+      <div id="relayOpts" class="hidden">
+        <div class="grid2">
+          <div class="field">
+            <label for="bootMode">Power-Cut Recovery</label>
+            <select id="bootMode">
+              <option value="0">0 — All OFF on boot</option>
+              <option value="1">1 — All ON on boot</option>
+              <option value="2">2 — Restore last state</option>
+            </select>
+          </div>
+          <div class="field">
+            <label for="masterBtn">Master Btn GPIO (-1 = none)</label>
+            <input id="masterBtn" type="number" min="-1" max="39" value="-1">
+          </div>
+        </div>
+      </div>
+
+      <div id="dualVoiceOpts">
+        <div class="section-hdr">
+          <span>OffVoice &rarr; WLED Command Pin Map</span>
+        </div>
+        <div class="grid2">
+          <div class="field">
+            <label for="voicePin">Virtual Pin (in OffVoice cmd)</label>
+            <input id="voicePin" type="number" min="0" max="39" value="2">
+          </div>
+          <div class="field">
+            <label for="statusLedPin">Optional Status LED (-1 = off)</label>
+            <input id="statusLedPin" type="number" min="-1" max="39" value="-1">
+          </div>
+        </div>
+        <p class="hint" style="margin:0 0 6px;">Voice cmd <code>op:"on"</code> &rarr; WLED btn <b>1</b> (ON) &bull; <code>"off"</code> &rarr; btn <b>2</b> (OFF) &bull; <code>"toggle"</code> &rarr; btn <b>8</b> (Toggle) &bull; <code>"pulse"</code> &rarr; btn <b>9</b> (Preset/Night).</p>
+      </div>
+
+      <!-- WLED BUTTON LIST -->
+      <div id="wledButtonsSection">
+        <div class="section-hdr">
+          <span>Push Buttons &rarr; Official WLED</span>
+          <button class="btn xs primary" id="addWledBtn">+ Add Button</button>
+        </div>
+        <div id="wledBtnList"></div>
+      </div>
+
+      <!-- RELAY CHANNELS LIST -->
+      <div id="relayChannelsSection" class="hidden">
+        <div class="section-hdr">
+          <span>Output Devices / Channels (0–8)</span>
+          <button class="btn xs primary" id="addRelayCh">+ Add Device</button>
+        </div>
+        <div id="relayChList"></div>
+      </div>
+
+      <div class="alerts" id="alerts"></div>
+    </div>
+
+    <!-- RIGHT OUTPUT -->
+    <div class="card">
+      <div class="out-bar">
+        <div class="out-tabs">
+          <button class="btn xs active" data-out="ino">Arduino .ino</button>
+          <button class="btn xs" data-out="remote" id="tabRemoteJson">WLED remote.json</button>
+          <button class="btn xs" data-out="guide">Setup &amp; GPIO 2 Fix</button>
+        </div>
+        <div class="out-actions">
+          <button class="btn xs primary" id="copyBtn">Copy</button>
+          <button class="btn xs" id="downloadBtn">Download</button>
+        </div>
+      </div>
+
+      <pre class="code" id="codeOut"></pre>
+      <div class="guide hidden" id="guideOut">
+        <h3>Why GPIO 2 Push Button Was NOT Working in Official WLED</h3>
+        <ul>
+          <li><b>ESP-NOW in Official WLED is a RECEIVER, not a transmitter:</b> Enabling ESP-NOW in WLED makes it <i>listen</i> for WiZmote/remote packets. It does <b>not</b> turn a GPIO 2 button into an ESP-NOW sender.</li>
+          <li><b>GPIO 2 is a strapping pin</b> (and onboard blue LED on ESP32/ESP8266): if pulled differently during boot, the board can glitch or fail to boot. On ESP32-C3, GPIO 2 works with <code>INPUT_PULLUP</code> (button to GND) as long as you do NOT hold the button at power-on — safer pins are <code>GPIO 3, 4, 5, 6, 10</code>.</li>
+          <li><b>If the button is wired directly on the WLED controller itself</b> (local button, no ESP-NOW needed), configure it in WLED UI: <code>Config &rarr; LED Preferences &rarr; Hardware setup &rarr; Button 0 = GPIO 2 (Pushbutton)</code>, Save &amp; Reboot.</li>
+          <li><b>Protocol mismatch:</b> OffVoice Hub sends JSON packets, while Official WLED expects a <b>13-byte WiZmote ESP-NOW packet</b>. Use <b>Dual Bridge</b> mode on Node 3 to connect both!</li>
+        </ul>
+
+        <h3>Official WLED Pairing Steps (5 Minutes, 100% Working)</h3>
+        <ol>
+          <li>Flash the generated <code>.ino</code> onto <b>Node 3</b> (connect push button between selected <b>GPIO</b> and <b>GND</b>).</li>
+          <li>In Official WLED Web UI, open <code>Config &rarr; WiFi Setup</code>:
+            <ul>
+              <li>Check <b>Disable WiFi Sleep</b> (very important — otherwise ESP-NOW packets are dropped!).</li>
+              <li>Under <b>Wireless Remote / ESP-NOW</b>, check <b>Enable Remote</b>.</li>
+              <li>Note WLED's <b>Wi-Fi Channel</b> (router channel, or AP channel <code>1</code> if standalone) and match it in this generator!</li>
+            </ul>
+          </li>
+          <li>Open <code>http://&lt;wled-ip&gt;/edit</code>, create <code>remote.json</code>, paste the code from the <b>WLED remote.json</b> tab, click <b>Save</b>, and reboot WLED.</li>
+          <li>Go back to <code>Config &rarr; WiFi Setup</code> and press Node 3's push button once — Node 3's MAC appears under <b>Last device seen</b>.</li>
+          <li>Click the <b>+</b> button to save Node 3 to WLED's trusted remote list, then click <b>Save</b>!</li>
+        </ol>
+
+        <h3>Arduino IDE / PlatformIO Notes</h3>
+        <ul>
+          <li><b>OffVoice Relay</b> &amp; <b>Dual Bridge</b> modes require the <code>ArduinoJson</code> library (v6 or v7 compatible macros included).</li>
+          <li><b>WLED Remote Only</b> mode needs <b>zero external libraries</b>!</li>
+          <li>On <b>ESP32-C3 SuperMini</b>, keep <b>TX Power Fix (8.5 dBm = 34)</b> enabled to prevent silent TX failures.</li>
+          <li>When flashing ESP32-C3 over USB-Serial-JTAG, set <i>USB CDC On Boot: Enabled</i> in Arduino IDE (or reset after flashing).</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast">Copied!</div>
+
+<script>
+(() => {
+  const $ = (id) => document.getElementById(id);
+
+  const WLED_ACTIONS = [
+    { code: 8,  label: "Toggle ON/OFF",      cmd: { on: "t" } },
+    { code: 1,  label: "Turn ON",            cmd: { on: true } },
+    { code: 2,  label: "Turn OFF",           cmd: { on: false } },
+    { code: 3,  label: "Night / Dim (25%)",  cmd: { on: true, bri: 64 } },
+    { code: 4,  label: "Full Bright (100%)", cmd: { on: true, bri: 255 } },
+    { code: 9,  label: "Brightness +32",     cmd: { bri: "~32" } },
+    { code: 10, label: "Brightness -32",     cmd: { bri: "~-32" } },
+    { code: 11, label: "Next Effect",        cmd: { seg: [{ fx: "~" }] } },
+    { code: 12, label: "Prev Effect",        cmd: { seg: [{ fx: "~-" }] } },
+    { code: 13, label: "Warm White",         cmd: { on: true, seg: [{ col: [[255, 180, 90]] }] } },
+    { code: 14, label: "Cool White",         cmd: { on: true, seg: [{ col: [[255, 255, 255]] }] } },
+    { code: 16, label: "Preset 1",           cmd: { ps: 1 } },
+    { code: 17, label: "Preset 2",           cmd: { ps: 2 } },
+    { code: 18, label: "Preset 3",           cmd: { ps: 3 } },
+    { code: 19, label: "Preset 4",           cmd: { ps: 4 } }
+  ];
+
+  const state = {
+    mode: "dual_bridge",
+    outTab: "ino",
+    wledButtons: [
+      { pin: 2, label: "Room Light Btn", shortCode: 8, longCode: 3 }
+    ],
+    relayChannels: [
+      { pin: 21, btnPin: -1, timerS: 0, label: "Fan" },
+      { pin: 20, btnPin: -1, timerS: 0, label: "Light" }
+    ]
+  };
+
+  function toast(msg) {
+    const t = $("toast");
+    t.textContent = msg;
+    t.classList.add("show");
+    clearTimeout(toast._tm);
+    toast._tm = setTimeout(() => t.classList.remove("show"), 1800);
+  }
+
+  function parseMacBytes(mac, fallback = "0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF") {
+    const m = /^([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2})$/.exec(String(mac || "").trim());
+    return m ? m.slice(1).map((x) => "0x" + x.toUpperCase()).join(", ") : fallback;
+  }
+
+  function cleanStr(s, fallback) {
+    const out = String(s || fallback || "Node").replace(/["\\\r\n]/g, "").trim();
+    return out || fallback || "Node";
+  }
+
+  function renderLists() {
+    // WLED Buttons list
+    const wb = $("wledBtnList");
+    wb.innerHTML = "";
+    state.wledButtons.forEach((b, i) => {
+      const div = document.createElement("div");
+      div.className = "item-row";
+      const optsShort = WLED_ACTIONS.map((a) => `<option value="${a.code}" ${a.code === Number(b.shortCode) ? "selected" : ""}>${a.code} — ${a.label}</option>`).join("");
+      const optsLong = `<option value="0" ${Number(b.longCode) === 0 ? "selected" : ""}>0 — Disabled</option>` +
+        WLED_ACTIONS.map((a) => `<option value="${a.code}" ${a.code === Number(b.longCode) ? "selected" : ""}>${a.code} — ${a.label}</option>`).join("");
+      div.innerHTML = `
+        <div class="item-top">
+          <strong>Button #${i + 1}</strong>
+          ${state.wledButtons.length > 1 ? `<button class="btn danger xs" data-del-wb="${i}">Remove</button>` : ""}
+        </div>
+        <div class="item-grid">
+          <div class="field"><label>GPIO</label><input type="number" min="0" max="39" value="${b.pin}" data-wb-pin="${i}"></div>
+          <div class="field"><label>Label</label><input type="text" maxlength="18" value="${cleanStr(b.label, "Btn " + (i + 1))}" data-wb-lbl="${i}"></div>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Short Press</label><select data-wb-short="${i}">${optsShort}</select></div>
+          <div class="field"><label>Long Press</label><select data-wb-long="${i}">${optsLong}</select></div>
+        </div>`;
+      wb.appendChild(div);
+    });
+
+    wb.querySelectorAll("[data-wb-pin]").forEach((el) => el.addEventListener("input", () => { state.wledButtons[+el.dataset.wbPin].pin = Number(el.value); update(); }));
+    wb.querySelectorAll("[data-wb-lbl]").forEach((el) => el.addEventListener("input", () => { state.wledButtons[+el.dataset.wbLbl].label = el.value; update(); }));
+    wb.querySelectorAll("[data-wb-short]").forEach((el) => el.addEventListener("change", () => { state.wledButtons[+el.dataset.wbShort].shortCode = Number(el.value); update(); }));
+    wb.querySelectorAll("[data-wb-long]").forEach((el) => el.addEventListener("change", () => { state.wledButtons[+el.dataset.wbLong].longCode = Number(el.value); update(); }));
+    wb.querySelectorAll("[data-del-wb]").forEach((el) => el.addEventListener("click", () => { state.wledButtons.splice(+el.dataset.delWb, 1); renderLists(); update(); }));
+
+    // Output Devices / Channels list (0–8: Relay, LED, PWM, Buzzer, Servo)
+    const rc = $("relayChList");
+    rc.innerHTML = "";
+    if (!state.relayChannels.length) {
+      rc.innerHTML = `<div class="hint" style="padding:8px;border:1px dashed var(--border);border-radius:6px;">0 output devices configured — node will run in <b>Button / Heartbeat-only</b> mode. Click <b>+ Add Device</b> if you want Relay, LED, PWM, Buzzer, or Servo.</div>`;
+    }
+    const DEV_TYPES = [
+      ["relay", "Relay (ON/OFF)"],
+      ["led", "LED / Light"],
+      ["pwm", "PWM / Dimmer"],
+      ["buzzer", "Buzzer / Pulse"],
+      ["servo", "Servo (0–180°)"]
+    ];
+    state.relayChannels.forEach((c, i) => {
+      const div = document.createElement("div");
+      div.className = "item-row";
+      const devOpts = DEV_TYPES.map(([k, lbl]) => `<option value="${k}" ${(c.type || "relay") === k ? "selected" : ""}>${lbl}</option>`).join("");
+      div.innerHTML = `
+        <div class="item-top">
+          <strong>Device #${i + 1}</strong>
+          <button class="btn danger xs" data-del-rc="${i}">Remove</button>
+        </div>
+        <div class="grid2">
+          <div class="field"><label>Device Type</label><select data-rc-type="${i}">${devOpts}</select></div>
+          <div class="field"><label>Label</label><input type="text" maxlength="18" value="${cleanStr(c.label, "Device " + (i + 1))}" data-rc-lbl="${i}"></div>
+        </div>
+        <div class="item-grid-3">
+          <div class="field"><label>Out GPIO</label><input type="number" min="0" max="39" value="${c.pin}" data-rc-pin="${i}"></div>
+          <div class="field"><label>Btn (-1=no)</label><input type="number" min="-1" max="39" value="${c.btnPin}" data-rc-btn="${i}"></div>
+          <div class="field"><label>Auto-Off (s)</label><input type="number" min="0" max="86400" value="${c.timerS}" data-rc-tmr="${i}"></div>
+        </div>`;
+      rc.appendChild(div);
+    });
+
+    rc.querySelectorAll("[data-rc-type]").forEach((el) => el.addEventListener("change", () => { state.relayChannels[+el.dataset.rcType].type = el.value; update(); }));
+    rc.querySelectorAll("[data-rc-pin]").forEach((el) => el.addEventListener("input", () => { state.relayChannels[+el.dataset.rcPin].pin = Number(el.value); update(); }));
+    rc.querySelectorAll("[data-rc-btn]").forEach((el) => el.addEventListener("input", () => { state.relayChannels[+el.dataset.rcBtn].btnPin = Number(el.value); update(); }));
+    rc.querySelectorAll("[data-rc-lbl]").forEach((el) => el.addEventListener("input", () => { state.relayChannels[+el.dataset.rcLbl].label = el.value; update(); }));
+    rc.querySelectorAll("[data-rc-tmr]").forEach((el) => el.addEventListener("input", () => { state.relayChannels[+el.dataset.rcTmr].timerS = Number(el.value); update(); }));
+    rc.querySelectorAll("[data-del-rc]").forEach((el) => el.addEventListener("click", () => { state.relayChannels.splice(+el.dataset.delRc, 1); renderLists(); update(); }));
+  }
+
+  function validatePins() {
+    const board = $("boardType").value;
+    const errs = [];
+    const warns = [];
+    const used = new Map();
+
+    const addPin = (pin, role, isBtn) => {
+      if (pin < 0 || Number.isNaN(pin)) return;
+      if (used.has(pin)) {
+        errs.push(`GPIO ${pin} conflict: used by both "${used.get(pin)}" and "${role}".`);
+      } else {
+        used.set(pin, role);
+      }
+
+      if (board === "esp32c3") {
+        if (pin === 2) warns.push(`GPIO 2 (${role}) is a strapping pin on ESP32-C3. Wire button to GND, do NOT hold at boot. Safer pins: 3, 4, 5, 6, 10.`);
+        if (pin === 9) warns.push(`GPIO 9 (${role}) is the BOOT strapping button on ESP32-C3.`);
+        if (pin === 8 && isBtn) warns.push(`GPIO 8 (${role}) is the onboard LED / strapping pin on ESP32-C3 Mini.`);
+        if (pin === 18 || pin === 19) warns.push(`GPIO ${pin} (${role}) is used for USB-Serial-JTAG on ESP32-C3.`);
+        if (pin > 21) errs.push(`GPIO ${pin} (${role}) does not exist on ESP32-C3 Mini.`);
+      } else if (board === "esp32") {
+        if (pin >= 6 && pin <= 11) errs.push(`GPIO ${pin} (${role}) is connected to internal SPI flash on ESP32 — will crash!`);
+        if (pin === 2) warns.push(`GPIO 2 (${role}) is a strapping pin & onboard LED on ESP32 DevKit. Safer pins: 4, 13, 14, 16-19, 21-23, 25-27, 32-33.`);
+        if (pin === 0 || pin === 12 || pin === 15) warns.push(`GPIO ${pin} (${role}) is a boot strapping pin on ESP32.`);
+        if (isBtn && (pin === 34 || pin === 35 || pin === 36 || pin === 39)) warns.push(`GPIO ${pin} (${role}) is input-only with NO internal pull-up — add external 10k resistor to 3.3V.`);
+      } else if (board === "esp8266") {
+        if (pin === 2) warns.push(`GPIO 2 / D4 (${role}) is a strapping pin & onboard LED on ESP8266. Safer pins: 4 (D2), 5 (D1), 12 (D6), 13 (D7), 14 (D5).`);
+        if (pin === 0 || pin === 15) warns.push(`GPIO ${pin} (${role}) is a boot strapping pin on ESP8266.`);
+        if (pin === 16 && isBtn) warns.push(`GPIO 16 / D0 (${role}) has no INPUT_PULLUP on ESP8266 — add external 10k pull-up resistor.`);
+        if (pin > 16) errs.push(`GPIO ${pin} (${role}) does not exist on ESP8266.`);
+      }
+    };
+
+    if (state.mode === "offvoice_relay") {
+      if (board === "esp8266") {
+        warns.push("OffVoice Relay sketch uses ESP32 WiFi/Preferences headers. Select ESP32-C3 or ESP32 for Relay mode, or switch to WLED Remote / Dual Bridge for ESP8266.");
+      }
+      state.relayChannels.forEach((c, i) => {
+        addPin(Number(c.pin), `CH${i + 1} Relay`, false);
+        if (Number(c.btnPin) >= 0) addPin(Number(c.btnPin), `CH${i + 1} Button`, true);
+      });
+      const mb = Number($("masterBtn").value);
+      if (mb >= 0) addPin(mb, "Master Button", true);
+    } else {
+      state.wledButtons.forEach((b, i) => addPin(Number(b.pin), `Button #${i + 1}`, true));
+      if (state.mode === "dual_bridge") {
+        const led = Number($("statusLedPin").value);
+        if (led >= 0) addPin(led, "Status LED", false);
+      }
+    }
+
+    const box = $("alerts");
+    box.innerHTML = "";
+    errs.forEach((e) => { box.innerHTML += `<div class="alert err">ERROR: ${e}</div>`; });
+    warns.forEach((w) => { box.innerHTML += `<div class="alert warn">WARN: ${w}</div>`; });
+    if (!errs.length && !warns.length) {
+      box.innerHTML = `<div class="alert ok">All GPIO pins look clean for ${board.toUpperCase()}.</div>`;
+    }
+  }
+
+  function genRemoteJson() {
+    const usedCodes = new Set([1, 2, 3, 8, 9]);
+    state.wledButtons.forEach((b) => {
+      if (Number(b.shortCode) > 0) usedCodes.add(Number(b.shortCode));
+      if (Number(b.longCode) > 0) usedCodes.add(Number(b.longCode));
+    });
+    const out = {
+      _comment: `OffVoice WLED ESP-NOW remote.json — upload to http://<wled-ip>/edit`,
+      remote: "OffVoice ESP-NOW"
+    };
+    Array.from(usedCodes).sort((a, b) => a - b).forEach((code) => {
+      const a = WLED_ACTIONS.find((x) => x.code === code);
+      if (a) {
+        out[String(code)] = { label: a.label, cmd: a.cmd };
+      }
+    });
+    return JSON.stringify(out, null, 2);
+  }
+
+  function genWledIno(dual) {
+    const nodeId = Number($("nodeId").value) || 3;
+    const nodeName = cleanStr($("nodeName").value, "Room 3 WLED");
+    const board = $("boardType").value;
+    const ch = Number($("wifiChannel").value) || 1;
+    const deb = Number($("debounceMs").value) || 50;
+    const lp = Number($("longPressMs").value) || 1200;
+    const hb = Number($("hbMs").value) || 10000;
+    const txFix = $("txFixC3").checked && board === "esp32c3";
+    const sendHb = dual || $("sendHbInRemote").checked;
+    const activeLow = $("relayActiveLow").checked;
+    const voicePin = Number($("voicePin").value) || 2;
+    const statusLed = Number($("statusLedPin").value);
+    const wledMacRaw = $("targetWledMac").value.trim() || "FF:FF:FF:FF:FF:FF";
+    const wledMacBytes = parseMacBytes(wledMacRaw);
+    const isEsp8266 = board === "esp8266";
+
+    const btnLines = state.wledButtons.map((b) =>
+      `  { ${Number(b.pin)}, "${cleanStr(b.label, "Btn")}", ${Number(b.shortCode)}, ${Number(b.longCode)}, HIGH, HIGH, 0, 0, false }`
+    ).join(",\n");
+
+    if (isEsp8266) {
+      return `/*
+ * OffVoice ${dual ? "Dual Bridge (OffVoice Hub + Push Button -> Official WLED)" : "WLED ESP-NOW Remote"}
+ * Node: ${nodeName} (ID: ${nodeId}) | Board: ESP8266 | Channel: ${ch}
+ * Target WLED MAC: ${wledMacRaw}
+ * Requires: ${dual ? "ArduinoJson library" : "No external libraries"}
+ */
+#include <Arduino.h>
+#include <ESP8266WiFi.h>
+#include <espnow.h>
+${dual ? "#include <ArduinoJson.h>" : ""}
+
+#define NODE_ID         ${nodeId}
+#define NODE_NAME       "${nodeName}"
+#define ESPNOW_CHANNEL  ${ch}
+#define DEBOUNCE_MS     ${deb}
+#define LONG_PRESS_MS   ${lp}
+#define HEARTBEAT_MS    ${hb}
+#define VOICE_PIN       ${voicePin}
+#define SEND_HEARTBEAT  ${sendHb ? 1 : 0}
+
+uint8_t WLED_MAC[6]  = { ${wledMacBytes} };
+uint8_t BCAST_MAC[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+
+typedef struct __attribute__((packed)) {
+  uint8_t program;   // 0x91 (145) for Power/Toggle, 0x81 (129) for others
+  uint8_t seq[4];
+  uint8_t byte6;     // 0x20 (32)
+  uint8_t button;    // WLED remote.json button code
+  uint8_t byte8;     // 0x01 (1)
+  uint8_t byte9;     // 0x64 (100)
+  uint8_t byte10;
+  uint8_t byte11;
+  uint8_t byte12;
+  uint8_t byte13;
+} WledPacket;
+
+struct BtnSlot {
+  int pin;
+  const char* label;
+  uint8_t shortCode;
+  uint8_t longCode;
+  int lastRead;
+  int stable;
+  unsigned long debMs;
+  unsigned long downAt;
+  bool longFired;
+};
+
+static BtnSlot g_btns[] = {
+${btnLines}
+};
+static const int BTN_COUNT = sizeof(g_btns) / sizeof(g_btns[0]);
+static uint32_t g_seq = 1;
+static bool g_lightState = false;
+static unsigned long g_lastHb = 0;
+
+static void sendWledButton(uint8_t btnCode) {
+  if (btnCode == 0) return;
+  WledPacket pkt;
+  memset(&pkt, 0, sizeof(pkt));
+  pkt.program = (btnCode == 1 || btnCode == 2 || btnCode == 8) ? 0x91 : 0x81;
+  uint32_t s = g_seq++;
+  pkt.seq[0] = (s >> 0) & 0xFF;
+  pkt.seq[1] = (s >> 8) & 0xFF;
+  pkt.seq[2] = (s >> 16) & 0xFF;
+  pkt.seq[3] = (s >> 24) & 0xFF;
+  pkt.byte6 = 0x20;
+  pkt.button = btnCode;
+  pkt.byte8 = 0x01;
+  pkt.byte9 = 0x64;
+  esp_now_send(WLED_MAC, (uint8_t*)&pkt, sizeof(pkt));
+  if (btnCode == 1) g_lightState = true;
+  else if (btnCode == 2) g_lightState = false;
+  else if (btnCode == 8) g_lightState = !g_lightState;
+  Serial.printf("[WLED TX] btn=%u seq=%lu state=%d\\n", btnCode, (unsigned long)s, g_lightState);
+}
+
+#if SEND_HEARTBEAT
+static void sendHeartbeat() {
+  char msg[128];
+  int n = snprintf(msg, sizeof(msg), "{\\"v\\":1,\\"hb\\":1,\\"id\\":%d,\\"name\\":\\"%s\\",\\"st\\":%u}", NODE_ID, NODE_NAME, g_lightState ? 1 : 0);
+  esp_now_send(BCAST_MAC, (uint8_t*)msg, n);
+}
+#endif
+
+${dual ? `void onRecv(uint8_t* mac, uint8_t* data, uint8_t len) {
+  (void)mac;
+  if (!data || len == 0 || len >= 240) return;
+  char buf[241]; memcpy(buf, data, len); buf[len] = '\\0';
+  StaticJsonDocument<256> doc;
+  if (deserializeJson(doc, buf)) return;
+  int id = doc["id"] | 0;
+  if (id != 0 && id != NODE_ID) return;
+  int pin = doc["pin"] | VOICE_PIN;
+  if (pin != VOICE_PIN && pin != 0) return;
+  const char* op = doc["op"] | "toggle";
+  if (!strcmp(op, "on")) sendWledButton(1);
+  else if (!strcmp(op, "off")) sendWledButton(2);
+  else if (!strcmp(op, "pulse")) sendWledButton(3);
+  else sendWledButton(8);
+  sendHeartbeat();
+}` : ""}
+
+void onSend(uint8_t* mac, uint8_t status) {
+  (void)mac;
+  if (status != 0) Serial.println("[ESP-NOW] TX FAIL — check WLED channel / WiFi sleep");
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(200);
+  for (int i = 0; i < BTN_COUNT; i++) {
+    pinMode(g_btns[i].pin, INPUT_PULLUP);
+  }
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();
+  wifi_set_channel(ESPNOW_CHANNEL);
+  Serial.printf("\\n=== OffVoice Node %d (%s) ESP8266 ===\\nMAC: %s | CH=%d\\n", NODE_ID, NODE_NAME, WiFi.macAddress().c_str(), ESPNOW_CHANNEL);
+  if (esp_now_init() != 0) { Serial.println("esp_now_init failed"); return; }
+  esp_now_set_self_role(ESP_NOW_ROLE_COMBO);
+  esp_now_register_send_cb(onSend);
+  ${dual ? "esp_now_register_recv_cb(onRecv);" : ""}
+  esp_now_add_peer(WLED_MAC, ESP_NOW_ROLE_COMBO, ESPNOW_CHANNEL, NULL, 0);
+  if (memcmp(WLED_MAC, BCAST_MAC, 6) != 0) {
+    esp_now_add_peer(BCAST_MAC, ESP_NOW_ROLE_COMBO, ESPNOW_CHANNEL, NULL, 0);
+  }
+#if SEND_HEARTBEAT
+  sendHeartbeat();
+#endif
+}
+
+void loop() {
+  unsigned long now = millis();
+#if SEND_HEARTBEAT
+  if (now - g_lastHb >= HEARTBEAT_MS) { g_lastHb = now; sendHeartbeat(); }
+#endif
+  for (int i = 0; i < BTN_COUNT; i++) {
+    int r = digitalRead(g_btns[i].pin);
+    if (r != g_btns[i].lastRead) { g_btns[i].debMs = now; g_btns[i].lastRead = r; }
+    if ((now - g_btns[i].debMs) > DEBOUNCE_MS && r != g_btns[i].stable) {
+      g_btns[i].stable = r;
+      if (r == LOW) {
+        g_btns[i].downAt = now;
+        g_btns[i].longFired = false;
+      } else if (!g_btns[i].longFired) {
+        Serial.printf("[BTN SHORT] %s (G%d)\\n", g_btns[i].label, g_btns[i].pin);
+        sendWledButton(g_btns[i].shortCode);
+#if SEND_HEARTBEAT
+        sendHeartbeat();
+#endif
+      }
+    }
+    if (g_btns[i].longCode && g_btns[i].stable == LOW && !g_btns[i].longFired && (now - g_btns[i].downAt) >= LONG_PRESS_MS) {
+      g_btns[i].longFired = true;
+      Serial.printf("[BTN LONG] %s (G%d)\\n", g_btns[i].label, g_btns[i].pin);
+      sendWledButton(g_btns[i].longCode);
+#if SEND_HEARTBEAT
+      sendHeartbeat();
+#endif
+    }
+  }
+  delay(8);
+}
+`;
+    }
+
+    // ESP32 / ESP32-C3 code
+    return `/*
+ * OffVoice ${dual ? "Dual Bridge (OffVoice Hub + Push Button -> Official WLED)" : "WLED ESP-NOW Remote"}
+ * Node: ${nodeName} (ID: ${nodeId}) | Board: ${board.toUpperCase()} | Channel: ${ch}
+ * Target WLED MAC: ${wledMacRaw}
+ * Pairing: Enable ESP-NOW + Disable WiFi Sleep in Official WLED,
+ *          upload remote.json to http://<wled-ip>/edit, press button, click "+" next to Last device seen.
+ * Requires: ${dual ? "ArduinoJson library" : "No external libraries"}
+ */
+#include <Arduino.h>
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+${dual ? "#include <ArduinoJson.h>" : ""}
+
+#define NODE_ID         ${nodeId}
+#define NODE_NAME       "${nodeName}"
+#define ESPNOW_CHANNEL  ${ch}
+#define DEBOUNCE_MS     ${deb}
+#define LONG_PRESS_MS   ${lp}
+#define HEARTBEAT_MS    ${hb}
+#define VOICE_PIN       ${voicePin}
+#define STATUS_LED_PIN  ${dual && !Number.isNaN(statusLed) ? statusLed : -1}
+#define LED_ACTIVE_LOW  ${activeLow ? 1 : 0}
+#define SEND_HEARTBEAT  ${sendHb ? 1 : 0}
+
+const uint8_t WLED_MAC[6]  = { ${wledMacBytes} };
+const uint8_t BCAST_MAC[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+
+// Exact 13-byte Official WLED / WiZmote ESP-NOW packet
+typedef struct __attribute__((packed)) {
+  uint8_t program;   // 0x91 (145) for Power/Toggle, 0x81 (129) for other buttons
+  uint8_t seq[4];    // incrementing sequence counter
+  uint8_t byte6;     // 0x20 (32)
+  uint8_t button;    // matches remote.json button code
+  uint8_t byte8;     // 0x01 (1)
+  uint8_t byte9;     // 0x64 (100)
+  uint8_t byte10;
+  uint8_t byte11;
+  uint8_t byte12;
+  uint8_t byte13;
+} WledPacket;
+
+struct BtnSlot {
+  int pin;
+  const char* label;
+  uint8_t shortCode;
+  uint8_t longCode;
+  int lastRead;
+  int stable;
+  unsigned long debMs;
+  unsigned long downAt;
+  bool longFired;
+};
+
+static BtnSlot g_btns[] = {
+${btnLines}
+};
+static const int BTN_COUNT = sizeof(g_btns) / sizeof(g_btns[0]);
+static uint32_t g_seq = 1;
+static bool g_lightState = false;
+static unsigned long g_lastHb = 0;
+
+static void updateStatusLed() {
+#if STATUS_LED_PIN >= 0
+  digitalWrite(STATUS_LED_PIN, g_lightState ? (LED_ACTIVE_LOW ? LOW : HIGH) : (LED_ACTIVE_LOW ? HIGH : LOW));
+#endif
+}
+
+static void sendWledButton(uint8_t btnCode) {
+  if (btnCode == 0) return;
+  WledPacket pkt;
+  memset(&pkt, 0, sizeof(pkt));
+  pkt.program = (btnCode == 1 || btnCode == 2 || btnCode == 8) ? 0x91 : 0x81;
+  uint32_t s = g_seq++;
+  pkt.seq[0] = (s >> 0) & 0xFF;
+  pkt.seq[1] = (s >> 8) & 0xFF;
+  pkt.seq[2] = (s >> 16) & 0xFF;
+  pkt.seq[3] = (s >> 24) & 0xFF;
+  pkt.byte6 = 0x20;
+  pkt.button = btnCode;
+  pkt.byte8 = 0x01;
+  pkt.byte9 = 0x64;
+  esp_err_t err = esp_now_send(WLED_MAC, (const uint8_t*)&pkt, sizeof(pkt));
+  if (btnCode == 1) g_lightState = true;
+  else if (btnCode == 2) g_lightState = false;
+  else if (btnCode == 8) g_lightState = !g_lightState;
+  updateStatusLed();
+  Serial.printf("[WLED TX] btn=%u seq=%lu err=%d state=%d\\n", btnCode, (unsigned long)s, (int)err, g_lightState);
+}
+
+#if SEND_HEARTBEAT
+static void sendHeartbeat() {
+  char msg[128];
+  int n = snprintf(msg, sizeof(msg), "{\\"v\\":1,\\"hb\\":1,\\"id\\":%d,\\"name\\":\\"%s\\",\\"st\\":%u}", NODE_ID, NODE_NAME, g_lightState ? 1 : 0);
+  esp_now_send(BCAST_MAC, (const uint8_t*)msg, n);
+}
+#endif
+
+${dual ? `#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+void onRecv(const esp_now_recv_info_t*, const uint8_t* data, int len) {
+#else
+void onRecv(const uint8_t*, const uint8_t* data, int len) {
+#endif
+  if (!data || len <= 0 || len >= 240) return;
+  char buf[241]; memcpy(buf, data, len); buf[len] = '\\0';
+  // Ignore tiny binary WiZmote packets; only parse OffVoice JSON
+  if (buf[0] != '{') return;
+  StaticJsonDocument<256> doc;
+  if (deserializeJson(doc, buf)) return;
+  int id = doc["id"] | 0;
+  if (id != 0 && id != NODE_ID) return;
+  int pin = doc["pin"] | VOICE_PIN;
+  if (pin != VOICE_PIN && pin != 0) return;
+  const char* op = doc["op"] | "toggle";
+  Serial.printf("[HUB RX] id=%d op=%s -> WLED\\n", id, op);
+  if (!strcmp(op, "on")) sendWledButton(1);
+  else if (!strcmp(op, "off")) sendWledButton(2);
+  else if (!strcmp(op, "pulse")) sendWledButton(3);
+  else sendWledButton(8);
+  sendHeartbeat();
+}` : ""}
+
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && (ESP_ARDUINO_VERSION_MAJOR > 3 || (ESP_ARDUINO_VERSION_MAJOR == 3 && ESP_ARDUINO_VERSION_MINOR >= 3))
+void onSend(const wifi_tx_info_t*, esp_now_send_status_t status) {
+#else
+void onSend(const uint8_t*, esp_now_send_status_t status) {
+#endif
+  if (status != ESP_NOW_SEND_SUCCESS) {
+    Serial.println("[ESP-NOW] TX FAIL — check channel, WiFi sleep, or TX power");
+  }
+}
+
+void setup() {
+  Serial.begin(115200);
+  delay(250);
+#if STATUS_LED_PIN >= 0
+  pinMode(STATUS_LED_PIN, OUTPUT);
+  updateStatusLed();
+#endif
+  for (int i = 0; i < BTN_COUNT; i++) {
+    pinMode(g_btns[i].pin, INPUT_PULLUP);
+  }
+  WiFi.mode(WIFI_STA);
+  WiFi.disconnect();
+  esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE);
+  ${txFix ? "esp_wifi_set_max_tx_power(34); // 8.5 dBm fix for ESP32-C3 SuperMini" : "// esp_wifi_set_max_tx_power(34); // enable if C3 SuperMini TX fails"}
+  Serial.printf("\\n=== OffVoice Node %d (%s) — %s ===\\nMAC: %s | CH=%d\\n",
+                NODE_ID, NODE_NAME, "${dual ? "DUAL BRIDGE -> WLED" : "WLED REMOTE"}",
+                WiFi.macAddress().c_str(), ESPNOW_CHANNEL);
+
+  if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init failed"); return; }
+  esp_now_register_send_cb(onSend);
+  ${dual ? "esp_now_register_recv_cb(onRecv);" : ""}
+
+  esp_now_peer_info_t peer = {};
+  memcpy(peer.peer_addr, WLED_MAC, 6);
+  peer.channel = ESPNOW_CHANNEL;
+  peer.encrypt = false;
+  esp_now_add_peer(&peer);
+
+  if (memcmp(WLED_MAC, BCAST_MAC, 6) != 0) {
+    memcpy(peer.peer_addr, BCAST_MAC, 6);
+    esp_now_add_peer(&peer);
+  }
+#if SEND_HEARTBEAT
+  sendHeartbeat();
+#endif
+}
+
+void loop() {
+  unsigned long now = millis();
+#if SEND_HEARTBEAT
+  if (now - g_lastHb >= HEARTBEAT_MS) { g_lastHb = now; sendHeartbeat(); }
+#endif
+  for (int i = 0; i < BTN_COUNT; i++) {
+    int r = digitalRead(g_btns[i].pin);
+    if (r != g_btns[i].lastRead) { g_btns[i].debMs = now; g_btns[i].lastRead = r; }
+    if ((now - g_btns[i].debMs) > DEBOUNCE_MS && r != g_btns[i].stable) {
+      g_btns[i].stable = r;
+      if (r == LOW) {
+        g_btns[i].downAt = now;
+        g_btns[i].longFired = false;
+      } else if (!g_btns[i].longFired) {
+        Serial.printf("[BTN SHORT] %s (G%d) -> btn %u\\n", g_btns[i].label, g_btns[i].pin, g_btns[i].shortCode);
+        sendWledButton(g_btns[i].shortCode);
+#if SEND_HEARTBEAT
+        sendHeartbeat();
+#endif
+      }
+    }
+    if (g_btns[i].longCode && g_btns[i].stable == LOW && !g_btns[i].longFired && (now - g_btns[i].downAt) >= LONG_PRESS_MS) {
+      g_btns[i].longFired = true;
+      Serial.printf("[BTN LONG] %s (G%d) -> btn %u\\n", g_btns[i].label, g_btns[i].pin, g_btns[i].longCode);
+      sendWledButton(g_btns[i].longCode);
+#if SEND_HEARTBEAT
+      sendHeartbeat();
+#endif
+    }
+  }
+  delay(8);
+}
+`;
+  }
+
+  function genRelayIno() {
+    const nodeId = Number($("nodeId").value) || 1;
+    const nodeName = cleanStr($("nodeName").value, "Room 1");
+    const board = $("boardType").value;
+    const ch = Number($("wifiChannel").value) || 1;
+    const deb = Number($("debounceMs").value) || 50;
+    const hb = Number($("hbMs").value) || 10000;
+    const activeLow = $("relayActiveLow").checked ? 1 : 0;
+    const bootMode = Number($("bootMode").value) || 0;
+    const masterBtn = Number($("masterBtn").value);
+    const hubMac = $("hubMac").value.trim() || "68:9D:D2:C3:48:C9";
+    const txFix = $("txFixC3").checked && board === "esp32c3";
+    const chCount = state.relayChannels.length;
+    const chLines = chCount
+      ? state.relayChannels
+          .map((c) => `  { ${Number(c.pin)}, ${Number(c.btnPin ?? -1)}, ${Number(c.timerS ?? 0)}UL, "${cleanStr(c.type || "relay", "relay")}", "${cleanStr(c.label, "Device")}", false, 0, 0, HIGH, HIGH, 0 }`)
+          .join(",\n")
+      : `  { -1, -1, 0UL, "none", "none", false, 0, 0, HIGH, HIGH, 0 }`;
+
+    return `/*
+ * OffVoice Multi-Channel ESP-NOW Relay Node — ${nodeName} (ID: ${nodeId}, Board: ${board.toUpperCase()})
+ * Hub MAC (ref): ${hubMac} | Channel: ${ch} | Channels: ${state.relayChannels.length}
+ * Features: 2-Way Broadcast Heartbeat, Power-Cut Recovery (mode=${bootMode}),
+ *           Offline Auto-Off Timers, Push Buttons & Optional Master Button
+ * Requires: ArduinoJson library
+ */
+#include <Arduino.h>
+#include <WiFi.h>
+#include <esp_now.h>
+#include <esp_wifi.h>
+#include <ArduinoJson.h>
+#include <Preferences.h>
+
+#define NODE_ID          ${nodeId}
+#define NODE_NAME        "${nodeName}"
+#define DEFAULT_CHANNEL  ${ch}
+#define RELAY_ACTIVE_LOW ${activeLow}
+#define BOOT_MODE        ${bootMode} // 0=All OFF, 1=All ON, 2=Restore Last State
+#define MASTER_BTN_PIN   ${Number.isNaN(masterBtn) ? -1 : masterBtn} // dbl-click: toggle CH1, hold 3s: ALL OFF
+#define HEARTBEAT_MS     ${hb}
+#define DEBOUNCE_MS      ${deb}
+
+// Broadcast heartbeat works in ALL Hub Wi-Fi modes (SoftAP MAC, STA MAC, AP+STA)
+const uint8_t BCAST_MAC[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+Preferences g_prefs;
+
+struct ChSlot {
+  int pin;
+  int btnPin;
+  unsigned long timerS;
+  const char* devType;
+  const char* label;
+  bool state;
+  unsigned long pulseOffAt;
+  unsigned long autoOffAt;
+  int lastBtnRead;
+  int stableBtn;
+  unsigned long lastDebounceMs;
+};
+
+static ChSlot g_ch[] = {
+${chLines}
+};
+static const int CH_COUNT = ${chCount};
+static unsigned long g_lastHb = 0;
+static int g_mLast = HIGH, g_mStable = HIGH;
+static unsigned long g_mDeb = 0, g_mDownAt = 0, g_mLastClick = 0;
+static bool g_mLongFired = false;
+
+static uint32_t getStateMask() {
+  uint32_t m = 0;
+  for (int i = 0; i < CH_COUNT && i < 32; i++) if (g_ch[i].state) m |= (1UL << i);
+  return m;
+}
+static void saveStateMask() {
+  if (BOOT_MODE == 2) g_prefs.putUInt("mask", getStateMask());
+}
+static void writeRelay(ChSlot& s, bool on, bool persist = true) {
+  s.state = on;
+  digitalWrite(s.pin, on ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
+  if (on && s.timerS > 0) s.autoOffAt = millis() + (s.timerS * 1000UL);
+  else if (!on) s.autoOffAt = 0;
+  if (persist) saveStateMask();
+}
+static ChSlot* findByPin(int pin) {
+  for (int i = 0; i < CH_COUNT; i++) if (g_ch[i].pin == pin) return &g_ch[i];
+  return nullptr;
+}
+static void sendHeartbeat() {
+  char msg[128];
+  int n = snprintf(msg, sizeof(msg), "{\\"v\\":1,\\"hb\\":1,\\"id\\":%d,\\"name\\":\\"%s\\",\\"st\\":%lu}", NODE_ID, NODE_NAME, (unsigned long)getStateMask());
+  esp_now_send(BCAST_MAC, (const uint8_t*)msg, n);
+}
+static void allOff() {
+  for (int i = 0; i < CH_COUNT; i++) { g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], false, false); }
+  saveStateMask();
+  Serial.println("[MASTER] ALL RELAYS OFF");
+  sendHeartbeat();
+}
+static void handleMsg(const char* json) {
+  StaticJsonDocument<256> doc;
+  if (deserializeJson(doc, json)) return;
+  int id = doc["id"] | 0;
+  if (id != 0 && id != NODE_ID) return;
+  const char* op = doc["op"] | "";
+  if (!op[0]) return;
+  if (CH_COUNT == 0) { Serial.printf("[NODE %s] No output devices configured; ignored op=%s\\n", NODE_NAME, op); return; }
+  int pin = doc["pin"] | g_ch[0].pin;
+  int val = doc["val"] | 0;
+  int dur = doc["dur"] | 300;
+  ChSlot* s = findByPin(pin);
+  if (!s) { Serial.printf("Ignored unconfigured pin %d\\n", pin); return; }
+  if (!strcmp(op, "on")) { s->pulseOffAt = 0; writeRelay(*s, true); }
+  else if (!strcmp(op, "off")) { s->pulseOffAt = 0; writeRelay(*s, false); }
+  else if (!strcmp(op, "toggle")) { s->pulseOffAt = 0; writeRelay(*s, !s->state); }
+  else if (!strcmp(op, "pulse")) { writeRelay(*s, true, false); s->pulseOffAt = millis() + constrain(dur, 20, 10000); }
+  else if (!strcmp(op, "pwm")) { s->pulseOffAt = 0; analogWrite(s->pin, map(constrain(val, 0, 100), 0, 100, 0, 255)); }
+  else if (!strcmp(op, "servo")) {
+    int pu = map(constrain(val, 0, 180), 0, 180, 500, 2400);
+    for (int i = 0; i < 15; i++) { digitalWrite(s->pin, HIGH); delayMicroseconds(pu); digitalWrite(s->pin, LOW); delayMicroseconds(20000 - pu); }
+  }
+  Serial.printf("[NODE %s] %s (%d) -> %s\\n", NODE_NAME, s->label, s->pin, op);
+  sendHeartbeat();
+}
+#if defined(ESP_ARDUINO_VERSION_MAJOR) && ESP_ARDUINO_VERSION_MAJOR >= 3
+void onRecv(const esp_now_recv_info_t*, const uint8_t* d, int len) {
+#else
+void onRecv(const uint8_t*, const uint8_t* d, int len) {
+#endif
+  if (!d || len <= 0 || len >= 240) return;
+  char buf[241]; memcpy(buf, d, len); buf[len] = '\\0';
+  handleMsg(buf);
+}
+void setup() {
+  Serial.begin(115200);
+  g_prefs.begin("offvoice", false);
+  uint32_t savedMask = (BOOT_MODE == 2) ? g_prefs.getUInt("mask", 0) : 0;
+  for (int i = 0; i < CH_COUNT; i++) {
+    bool bootOn = (BOOT_MODE == 1) || (BOOT_MODE == 2 && (savedMask & (1UL << i)));
+    digitalWrite(g_ch[i].pin, bootOn ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
+    pinMode(g_ch[i].pin, OUTPUT);
+    g_ch[i].state = bootOn;
+    if (bootOn && g_ch[i].timerS > 0) g_ch[i].autoOffAt = millis() + (g_ch[i].timerS * 1000UL);
+    if (g_ch[i].btnPin >= 0) pinMode(g_ch[i].btnPin, INPUT_PULLUP);
+  }
+  if (MASTER_BTN_PIN >= 0) pinMode(MASTER_BTN_PIN, INPUT_PULLUP);
+  WiFi.mode(WIFI_STA); WiFi.disconnect();
+  esp_wifi_set_channel(DEFAULT_CHANNEL, WIFI_SECOND_CHAN_NONE);
+  ${txFix ? "esp_wifi_set_max_tx_power(34); // 8.5 dBm fix for ESP32-C3 SuperMini" : "// esp_wifi_set_max_tx_power(34); // enable if C3 SuperMini TX fails"}
+  Serial.printf("\\n=== OffVoice Node: %s (ID=%d, CH=%d, CHs=%d, Boot=%d) ===\\nMAC: %s\\n", NODE_NAME, NODE_ID, DEFAULT_CHANNEL, CH_COUNT, BOOT_MODE, WiFi.macAddress().c_str());
+  if (esp_now_init() != ESP_OK) { Serial.println("esp_now_init failed"); return; }
+  esp_now_register_recv_cb(onRecv);
+  esp_now_peer_info_t peer = {};
+  memcpy(peer.peer_addr, BCAST_MAC, 6);
+  peer.channel = DEFAULT_CHANNEL; peer.encrypt = false;
+  esp_now_add_peer(&peer);
+  sendHeartbeat();
+}
+void loop() {
+  unsigned long now = millis();
+  if (now - g_lastHb >= HEARTBEAT_MS) { g_lastHb = now; sendHeartbeat(); }
+  if (MASTER_BTN_PIN >= 0) {
+    int mr = digitalRead(MASTER_BTN_PIN);
+    if (mr != g_mLast) { g_mDeb = now; g_mLast = mr; }
+    if ((now - g_mDeb) > DEBOUNCE_MS && mr != g_mStable) {
+      g_mStable = mr;
+      if (mr == LOW) { g_mDownAt = now; g_mLongFired = false; }
+      else if (!g_mLongFired) {
+        if (g_mLastClick && (now - g_mLastClick) < 450) {
+          g_mLastClick = 0;
+          if (CH_COUNT > 0) { g_ch[0].pulseOffAt = 0; writeRelay(g_ch[0], !g_ch[0].state); sendHeartbeat(); }
+        } else g_mLastClick = now;
+      }
+    }
+    if (g_mStable == LOW && !g_mLongFired && (now - g_mDownAt) >= 3000) {
+      g_mLongFired = true; allOff();
+    }
+  }
+  for (int i = 0; i < CH_COUNT; i++) {
+    if (g_ch[i].btnPin >= 0) {
+      int r = digitalRead(g_ch[i].btnPin);
+      if (r != g_ch[i].lastBtnRead) { g_ch[i].lastDebounceMs = now; g_ch[i].lastBtnRead = r; }
+      if ((now - g_ch[i].lastDebounceMs) > DEBOUNCE_MS && r != g_ch[i].stableBtn) {
+        g_ch[i].stableBtn = r;
+        if (r == LOW) {
+          g_ch[i].pulseOffAt = 0;
+          writeRelay(g_ch[i], !g_ch[i].state);
+          Serial.printf("[BTN] %s -> %s\\n", g_ch[i].label, g_ch[i].state ? "ON" : "OFF");
+          sendHeartbeat();
+        }
+      }
+    }
+    if (g_ch[i].pulseOffAt && (long)(now - g_ch[i].pulseOffAt) >= 0) {
+      g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], false, false); sendHeartbeat();
+    }
+    if (g_ch[i].autoOffAt && (long)(now - g_ch[i].autoOffAt) >= 0) {
+      g_ch[i].autoOffAt = 0; writeRelay(g_ch[i], false);
+      Serial.printf("[TIMER] %s auto-OFF\\n", g_ch[i].label);
+      sendHeartbeat();
+    }
+  }
+  delay(8);
+}
+`;
+  }
+
+  function currentOutputText() {
+    if (state.outTab === "remote") return genRemoteJson();
+    if (state.mode === "offvoice_relay") return genRelayIno();
+    return genWledIno(state.mode === "dual_bridge");
+  }
+
+  function currentFilename() {
+    if (state.outTab === "remote") return "remote.json";
+    const slug = cleanStr($("nodeName").value, "node").toLowerCase().replace(/[^a-z0-9]+/g, "_").replace(/^_|_$/g, "") || "node";
+    return `offvoice_${slug}.ino`;
+  }
+
+  function syncVisibility() {
+    const isRelay = state.mode === "offvoice_relay";
+    const isDual = state.mode === "dual_bridge";
+    const isRemote = state.mode === "wled_remote";
+
+    $("relayChannelsSection").classList.toggle("hidden", !isRelay);
+    $("relayOpts").classList.toggle("hidden", !isRelay);
+    $("wledButtonsSection").classList.toggle("hidden", isRelay);
+    $("dualVoiceOpts").classList.toggle("hidden", !isDual);
+    $("macRow").classList.toggle("hidden", isRelay);
+    $("sendHbInRemoteWrap").classList.toggle("hidden", !isRemote);
+    $("relayActiveLowWrap").classList.toggle("hidden", isRemote);
+    $("tabRemoteJson").classList.toggle("hidden", isRelay);
+    $("hubMacField").classList.toggle("hidden", isRemote);
+
+    if (isRelay && state.outTab === "remote") state.outTab = "ino";
+
+    document.querySelectorAll("[data-mode]").forEach((b) => b.classList.toggle("active", b.dataset.mode === state.mode));
+    document.querySelectorAll("[data-out]").forEach((b) => b.classList.toggle("active", b.dataset.out === state.outTab));
+  }
+
+  function update() {
+    syncVisibility();
+    validatePins();
+
+    const showGuide = state.outTab === "guide";
+    $("codeOut").classList.toggle("hidden", showGuide);
+    $("guideOut").classList.toggle("hidden", !showGuide);
+    $("copyBtn").classList.toggle("hidden", showGuide);
+    $("downloadBtn").classList.toggle("hidden", showGuide);
+
+    if (!showGuide) {
+      $("codeOut").textContent = currentOutputText();
+    }
+  }
+
+  // Events
+  document.querySelectorAll("[data-set-theme]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      document.documentElement.setAttribute("data-theme", btn.dataset.setTheme);
+      document.querySelectorAll("[data-set-theme]").forEach((b) => b.classList.toggle("active", b === btn));
+    });
+  });
+
+  document.querySelectorAll("[data-mode]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.mode = btn.dataset.mode;
+      update();
+    });
+  });
+
+  document.querySelectorAll("[data-out]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      state.outTab = btn.dataset.out;
+      update();
+    });
+  });
+
+  $("addWledBtn").addEventListener("click", () => {
+    if (state.wledButtons.length >= 8) return toast("Max 8 buttons");
+    const nextPin = [4, 5, 6, 3, 10, 7, 1, 0].find((p) => !state.wledButtons.some((b) => Number(b.pin) === p)) ?? 4;
+    state.wledButtons.push({ pin: nextPin, label: `Button ${state.wledButtons.length + 1}`, shortCode: 16 + state.wledButtons.length - 1, longCode: 0 });
+    renderLists(); update();
+  });
+
+  $("addRelayCh").addEventListener("click", () => {
+    if (state.relayChannels.length >= 8) return toast("Max 8 devices");
+    const nextPin = [21, 20, 10, 7, 6, 5, 4, 3].find((p) => !state.relayChannels.some((c) => Number(c.pin) === p)) ?? 4;
+    state.relayChannels.push({ type: "relay", pin: nextPin, btnPin: -1, timerS: 0, label: `Device ${state.relayChannels.length + 1}` });
+    renderLists(); update();
+  });
+
+  ["nodeId", "nodeName", "boardType", "wifiChannel", "targetWledMac", "hubMac", "debounceMs", "longPressMs", "hbMs", "txFixC3", "relayActiveLow", "sendHbInRemote", "bootMode", "masterBtn", "voicePin", "statusLedPin"].forEach((id) => {
+    $(id).addEventListener("input", update);
+    $(id).addEventListener("change", update);
+  });
+
+  $("copyBtn").addEventListener("click", async () => {
+    try {
+      await navigator.clipboard.writeText(currentOutputText());
+      toast(`Copied ${currentFilename()}!`);
+    } catch {
+      toast("Clipboard blocked — use Download");
+    }
+  });
+
+  $("downloadBtn").addEventListener("click", () => {
+    const blob = new Blob([currentOutputText()], { type: "text/plain;charset=utf-8" });
+    const a = document.createElement("a");
+    a.href = URL.createObjectURL(blob);
+    a.download = currentFilename();
+    a.click();
+    setTimeout(() => URL.revokeObjectURL(a.href), 1500);
+    toast(`Downloaded ${currentFilename()}`);
+  });
+
+  // Quick Presets
+  $("presetNode3Dual").addEventListener("click", () => {
+    state.mode = "dual_bridge";
+    state.outTab = "ino";
+    $("nodeId").value = 3;
+    $("nodeName").value = "Room 3 WLED";
+    $("boardType").value = "esp32c3";
+    $("wifiChannel").value = 1;
+    $("voicePin").value = 2;
+    $("txFixC3").checked = true;
+    state.wledButtons = [{ pin: 2, label: "Room Light Btn", shortCode: 8, longCode: 3 }];
+    renderLists(); update();
+  });
+
+  $("presetWledRemote").addEventListener("click", () => {
+    state.mode = "wled_remote";
+    state.outTab = "ino";
+    $("nodeId").value = 3;
+    $("nodeName").value = "WLED Remote";
+    $("boardType").value = "esp32c3";
+    $("wifiChannel").value = 1;
+    $("txFixC3").checked = true;
+    $("sendHbInRemote").checked = false;
+    state.wledButtons = [{ pin: 4, label: "Light Toggle", shortCode: 8, longCode: 3 }];
+    renderLists(); update();
+  });
+
+  $("presetNode1").addEventListener("click", () => {
+    state.mode = "offvoice_relay";
+    state.outTab = "ino";
+    $("nodeId").value = 1;
+    $("nodeName").value = "Room 1";
+    $("boardType").value = "esp32c3";
+    $("wifiChannel").value = 1;
+    $("relayActiveLow").checked = true;
+    $("txFixC3").checked = true;
+    state.relayChannels = [
+      { pin: 21, btnPin: -1, timerS: 0, label: "Fan" },
+      { pin: 20, btnPin: -1, timerS: 0, label: "Light" }
+    ];
+    renderLists(); update();
+  });
+
+  $("presetNode2").addEventListener("click", () => {
+    state.mode = "offvoice_relay";
+    state.outTab = "ino";
+    $("nodeId").value = 2;
+    $("nodeName").value = "Room 2";
+    $("boardType").value = "esp32c3";
+    $("wifiChannel").value = 1;
+    $("relayActiveLow").checked = true;
+    $("txFixC3").checked = true;
+    state.relayChannels = [
+      { pin: 8, btnPin: -1, timerS: 0, label: "Onboard LED" }
+    ];
+    renderLists(); update();
+  });
+
+  renderLists();
+  update();
+})();
+</script>
+</body>
+</html>

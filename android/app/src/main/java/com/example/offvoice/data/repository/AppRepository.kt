@@ -573,12 +573,13 @@ class AppRepository(
         config.nodes.forEach { nd ->
             val bd = nd.board.ifBlank { "esp32s3" }
             val maxPin = when (bd) {
+                "esp8266" -> 16
                 "esp32c3" -> 21
                 "esp32" -> 39
                 else -> 48
             }
             fun isReserved(p: Int): Boolean = when (bd) {
-                "esp32" -> p in 6..11
+                "esp32", "esp8266" -> p in 6..11
                 "esp32c3" -> p in 12..17
                 else -> p in 26..37
             }

@@ -107,6 +107,7 @@ static void load_defaults(vs_config_t *c)
     safe_copy(c->ap_pass, sizeof(c->ap_pass), "voicestudio");
     c->sta_ssid[0] = '\0';
     c->sta_pass[0] = '\0';
+    c->api_pin[0] = '\0';
 
     c->mic_bclk = 4;
     c->mic_ws = 5;
@@ -177,16 +178,24 @@ static void load_defaults(vs_config_t *c)
     add_default_cmd(c, 17, "party mode",         "wled",        -1, 220, 0,   2000, 200, 255, 0,   180, 0, 14, 180, 200, true);
 }
 
-static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
+static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim, bool mask_secrets)
 {
     cJSON *root = cJSON_CreateObject();
     cJSON_AddStringToObject(root, "device_name", c->device_name);
 
     cJSON *wifi = cJSON_AddObjectToObject(root, "wifi");
     cJSON_AddStringToObject(wifi, "ap_ssid", c->ap_ssid);
-    cJSON_AddStringToObject(wifi, "ap_pass", c->ap_pass);
+    cJSON_AddStringToObject(wifi, "ap_pass", (mask_secrets && c->ap_pass[0]) ? "********" : c->ap_pass);
+    cJSON_AddBoolToObject(wifi, "ap_pass_set", c->ap_pass[0] != '\0');
     cJSON_AddStringToObject(wifi, "sta_ssid", c->sta_ssid);
-    cJSON_AddStringToObject(wifi, "sta_pass", c->sta_pass);
+    cJSON_AddStringToObject(wifi, "sta_pass", (mask_secrets && c->sta_pass[0]) ? "********" : c->sta_pass);
+    cJSON_AddBoolToObject(wifi, "sta_pass_set", c->sta_pass[0] != '\0');
+    if (mask_secrets) {
+        cJSON_AddStringToObject(wifi, "api_pin", c->api_pin[0] ? "********" : "");
+        cJSON_AddBoolToObject(wifi, "api_pin_set", c->api_pin[0] != '\0');
+    } else if (c->api_pin[0]) {
+        cJSON_AddStringToObject(wifi, "api_pin", c->api_pin);
+    }
 
     cJSON *mic = cJSON_AddObjectToObject(root, "mic");
     cJSON_AddNumberToObject(mic, "bclk", c->mic_bclk);
@@ -252,10 +261,14 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
         cJSON_AddNumberToObject(no, "default_pin", nd->default_pin);
         cJSON_AddBoolToObject(no, "active_low", nd->active_low);
         cJSON_AddStringToObject(no, "board", nd->board[0] ? nd->board : "esp32s3");
+        const char *role = nd->role[0] ? nd->role : "relay";
+        cJSON_AddStringToObject(no, "role", role);
         cJSON_AddNumberToObject(no, "boot_mode", nd->boot_mode);
         cJSON_AddNumberToObject(no, "master_btn_pin", nd->master_btn_pin);
         cJSON *chs = cJSON_AddArrayToObject(no, "channels");
-        int cc = nd->channel_count > 0 ? nd->channel_count : 1;
+        bool allow_zero = (strcmp(role, "sensor") == 0 || strcmp(role, "remote") == 0);
+        int cc = nd->channel_count;
+        if (cc <= 0 && !allow_zero) cc = 1;
         if (cc > VS_MAX_NODE_CHANNELS) cc = VS_MAX_NODE_CHANNELS;
         for (int k = 0; k < cc; k++) {
             const vs_node_ch_t *ch = &nd->channels[k];
@@ -373,7 +386,12 @@ static cJSON *config_to_cjson_impl(const vs_config_t *c, bool slim)
 
 static cJSON *config_to_cjson(const vs_config_t *c)
 {
-    return config_to_cjson_impl(c, true);
+    return config_to_cjson_impl(c, true, false);
+}
+
+static cJSON *config_to_cjson_public(const vs_config_t *c)
+{
+    return config_to_cjson_impl(c, true, true);
 }
 
 static bool parse_action_obj(cJSON *act, vs_action_t *out, char *err_buf, size_t err_len)
@@ -507,7 +525,7 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
             safe_copy(out->ap_ssid, sizeof(out->ap_ssid), item->valuestring);
         }
         item = cJSON_GetObjectItem(wifi, "ap_pass");
-        if (cJSON_IsString(item)) {
+        if (cJSON_IsString(item) && strcmp(item->valuestring, "********") != 0) {
             if (strlen(item->valuestring) == 0 || strlen(item->valuestring) >= 8) {
                 if (strcmp(out->ap_pass, item->valuestring) != 0) reboot = true;
                 safe_copy(out->ap_pass, sizeof(out->ap_pass), item->valuestring);
@@ -523,9 +541,13 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
             safe_copy(out->sta_ssid, sizeof(out->sta_ssid), item->valuestring);
         }
         item = cJSON_GetObjectItem(wifi, "sta_pass");
-        if (cJSON_IsString(item)) {
+        if (cJSON_IsString(item) && strcmp(item->valuestring, "********") != 0) {
             if (strcmp(out->sta_pass, item->valuestring) != 0) reboot = true;
             safe_copy(out->sta_pass, sizeof(out->sta_pass), item->valuestring);
+        }
+        item = cJSON_GetObjectItem(wifi, "api_pin");
+        if (cJSON_IsString(item) && strcmp(item->valuestring, "********") != 0) {
+            safe_copy(out->api_pin, sizeof(out->api_pin), item->valuestring);
         }
     }
 
@@ -752,13 +774,22 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
             cJSON *al = cJSON_GetObjectItem(obj, "active_low");
             nd.active_low = cJSON_IsBool(al) && cJSON_IsTrue(al);
             cJSON *bd = cJSON_GetObjectItem(obj, "board");
-            if (cJSON_IsString(bd) && (strcmp(bd->valuestring, "esp32") == 0 || strcmp(bd->valuestring, "esp32c3") == 0 || strcmp(bd->valuestring, "esp32s3") == 0)) {
+            if (cJSON_IsString(bd) && (strcmp(bd->valuestring, "esp32") == 0 || strcmp(bd->valuestring, "esp32c3") == 0 || strcmp(bd->valuestring, "esp32s3") == 0 || strcmp(bd->valuestring, "esp8266") == 0)) {
                 safe_copy(nd.board, sizeof(nd.board), bd->valuestring);
             } else {
                 safe_copy(nd.board, sizeof(nd.board), "esp32s3");
             }
             bool is_classic = (strcmp(nd.board, "esp32") == 0);
             bool is_c3 = (strcmp(nd.board, "esp32c3") == 0);
+            bool is_8266 = (strcmp(nd.board, "esp8266") == 0);
+            cJSON *rl = cJSON_GetObjectItem(obj, "role");
+            if (cJSON_IsString(rl) && (strcmp(rl->valuestring, "relay") == 0 || strcmp(rl->valuestring, "sensor") == 0 ||
+                                       strcmp(rl->valuestring, "remote") == 0 || strcmp(rl->valuestring, "multi") == 0)) {
+                safe_copy(nd.role, sizeof(nd.role), rl->valuestring);
+            } else {
+                safe_copy(nd.role, sizeof(nd.role), "relay");
+            }
+            bool allow_zero_ch = (strcmp(nd.role, "sensor") == 0 || strcmp(nd.role, "remote") == 0);
             cJSON *bm = cJSON_GetObjectItem(obj, "boot_mode");
             nd.boot_mode = (cJSON_IsNumber(bm) && bm->valueint >= 0 && bm->valueint <= 2) ? bm->valueint : 0;
             cJSON *mb = cJSON_GetObjectItem(obj, "master_btn_pin");
@@ -789,15 +820,20 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                         snprintf(ch.label, sizeof(ch.label), "Relay %u", (unsigned)((k + 1) % 10));
                     }
 
-                    int max_gpio = is_c3 ? 21 : (is_classic ? 39 : 48);
+                    int max_gpio = is_8266 ? 16 : (is_c3 ? 21 : (is_classic ? 39 : 48));
                     if (ch.pin < 0 || ch.pin > max_gpio) {
                         cJSON_Delete(root);
                         snprintf(err_buf, err_len, "node '%s' CH%d invalid output GPIO %d for %s", nd.name, k + 1, ch.pin, nd.board);
                         return false;
                     }
-                    if (!is_classic && !is_c3 && ch.pin >= 26 && ch.pin <= 37) {
+                    if (!is_classic && !is_c3 && !is_8266 && ch.pin >= 26 && ch.pin <= 37) {
                         cJSON_Delete(root);
                         snprintf(err_buf, err_len, "node '%s' CH%d GPIO %d reserved (26-37)", nd.name, k + 1, ch.pin);
+                        return false;
+                    }
+                    if (is_8266 && ch.pin >= 6 && ch.pin <= 11) {
+                        cJSON_Delete(root);
+                        snprintf(err_buf, err_len, "node '%s' CH%d GPIO %d flash (6-11) on ESP8266", nd.name, k + 1, ch.pin);
                         return false;
                     }
                     if (is_classic && ((ch.pin >= 6 && ch.pin <= 11) || (ch.pin >= 34 && ch.pin <= 39))) {
@@ -825,12 +861,12 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                             snprintf(err_buf, err_len, "node '%s' CH%d invalid button GPIO %d", nd.name, k + 1, ch.btn_pin);
                             return false;
                         }
-                        if (!is_classic && !is_c3 && ch.btn_pin >= 26 && ch.btn_pin <= 37) {
+                        if (!is_classic && !is_c3 && !is_8266 && ch.btn_pin >= 26 && ch.btn_pin <= 37) {
                             cJSON_Delete(root);
                             snprintf(err_buf, err_len, "node '%s' CH%d button GPIO %d reserved (26-37)", nd.name, k + 1, ch.btn_pin);
                             return false;
                         }
-                        if (is_classic && ch.btn_pin >= 6 && ch.btn_pin <= 11) {
+                        if ((is_classic || is_8266) && ch.btn_pin >= 6 && ch.btn_pin <= 11) {
                             cJSON_Delete(root);
                             snprintf(err_buf, err_len, "node '%s' CH%d button GPIO %d flash (6-11)", nd.name, k + 1, ch.btn_pin);
                             return false;
@@ -852,10 +888,10 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                     nd.channels[nd.channel_count++] = ch;
                 }
                 if (nd.master_btn_pin != -1) {
-                    int max_gpio = is_c3 ? 21 : (is_classic ? 39 : 48);
+                    int max_gpio = is_8266 ? 16 : (is_c3 ? 21 : (is_classic ? 39 : 48));
                     if (nd.master_btn_pin < 0 || nd.master_btn_pin > max_gpio ||
-                        (!is_classic && !is_c3 && nd.master_btn_pin >= 26 && nd.master_btn_pin <= 37) ||
-                        (is_classic && nd.master_btn_pin >= 6 && nd.master_btn_pin <= 11) ||
+                        (!is_classic && !is_c3 && !is_8266 && nd.master_btn_pin >= 26 && nd.master_btn_pin <= 37) ||
+                        ((is_classic || is_8266) && nd.master_btn_pin >= 6 && nd.master_btn_pin <= 11) ||
                         (is_c3 && nd.master_btn_pin >= 12 && nd.master_btn_pin <= 17)) {
                         cJSON_Delete(root);
                         snprintf(err_buf, err_len, "node '%s' invalid/reserved master button GPIO %d", nd.name, nd.master_btn_pin);
@@ -872,6 +908,8 @@ static bool parse_config_json(const char *json_str, const vs_config_t *base, vs_
                 if (nd.channel_count > 0) {
                     nd.default_pin = nd.channels[0].pin;
                 }
+            } else if (allow_zero_ch) {
+                nd.channel_count = 0;
             } else {
                 // Legacy single-pin fallback
                 nd.channel_count = 1;
@@ -1131,10 +1169,18 @@ bool config_store_resolve_node(int node_id, char *out_mac, size_t out_mac_len, c
     return found;
 }
 
+void config_store_get_api_pin(char *out_pin, size_t out_len)
+{
+    if (!out_pin || out_len == 0) return;
+    xSemaphoreTake(s_mutex, portMAX_DELAY);
+    safe_copy(out_pin, out_len, s_cfg.api_pin);
+    xSemaphoreGive(s_mutex);
+}
+
 char *config_store_get_json_alloc(void)
 {
     xSemaphoreTake(s_mutex, portMAX_DELAY);
-    cJSON *root = config_to_cjson(&s_cfg);
+    cJSON *root = config_to_cjson_public(&s_cfg);
     xSemaphoreGive(s_mutex);
 
     char *out = cJSON_PrintUnformatted(root);

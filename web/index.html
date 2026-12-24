@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./src/styles.css?v=20261223g" />
+  <link rel="stylesheet" href="./src/styles.css?v=20261224d" />
 </head>
 <body>
   <div class="crt-ambient" aria-hidden="true"></div>
@@ -97,12 +97,15 @@
         <a class="sb-apk-btn mono" href="./downloads/OffVoice-v1.0.apk" download="OffVoice-v1.0.apk">
           <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><polyline points="7 10 12 15 17 10"/><line x1="12" x2="12" y1="15" y2="3"/></svg>
           <span>DOWNLOAD APK</span>
-          <span class="sb-apk-size">20 MB</span>
+          <span class="sb-apk-size">14 MB</span>
         </a>
 
         <div class="sb-theme-box">
           <div class="sb-theme-label mono">PHOSPHOR</div>
-          <div class="theme-switcher" role="group" aria-label="CRT phosphor theme">
+          <div class="theme-switcher" role="group" aria-label="Theme selector">
+            <button class="theme-btn" data-theme-set="light" title="High-Contrast White">
+              <span class="swatch swatch-light"></span>Light
+            </button>
             <button class="theme-btn" data-theme-set="white" title="White Phosphor">
               <span class="swatch swatch-white"></span>White
             </button>
@@ -534,7 +537,7 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
               <p class="card-subtext" style="margin-top:4px">Control voice commands, tune mic gain, run diagnostics, and view live logs over Wi-Fi or USB OTG directly from your phone.</p>
               <div class="apk-meta mono">
                 <span class="pin-chip mono">v1.1 Full APK</span>
-                <span class="pin-chip mono">20 MB</span>
+                <span class="pin-chip mono">14 MB</span>
                 <span class="pin-chip mono">Android 8.0+</span>
                 <span class="pin-chip mono">1–8 CH ESP-NOW</span>
               </div>
@@ -563,6 +566,7 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
               <div class="inline-actions" style="flex-wrap:wrap">
                 <span id="hubMacBadge" class="metric-chip mono">HUB: --</span>
                 <span id="hubChBadge" class="metric-chip mono accent-chip">CH: 1</span>
+                <a href="./espnow-generator.html" target="_blank" rel="noopener" class="btn ghost btn-sm" style="text-decoration:none">WLED / Code Gen ↗</a>
                 <button id="btnNodeRefresh" class="btn ghost btn-sm" disabled>Refresh</button>
                 <button id="btnNodeAdd" class="btn primary btn-sm" disabled>+ Create Node</button>
                 <button id="btnNodeSave" class="btn success btn-sm" disabled>Save Nodes</button>
@@ -572,7 +576,7 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
 
           <div id="nodesGrid" class="nodes-grid">
             <div class="empty-state surface-card">
-              <p>Connect your OffVoice hub in <b>Command Studio (USB Serial)</b> to create nodes, view live Online/Offline indicators &amp; generate custom <code>.ino</code> sketches.</p>
+              <p>Connect your OffVoice hub in <b>Command Studio (USB Serial)</b> to create nodes, view live Online/Offline indicators &amp; generate custom <code>.ino</code> sketches. Need an Official WLED remote or standalone ESP-NOW code right now? Open <a href="./espnow-generator.html" target="_blank" rel="noopener" style="color:var(--accent)"><b>WLED / ESP-NOW Code Generator ↗</b></a>.</p>
             </div>
           </div>
 
@@ -723,6 +727,6 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
   </div>
 
   <div id="toast" class="toast"></div>
-  <script type="module" src="./src/app.js?v=20261223g"></script>
+  <script type="module" src="./src/app.js?v=20261224d"></script>
 </body>
 </html>

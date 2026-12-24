@@ -30,6 +30,17 @@ typedef struct {
     int rssi;
     uint32_t state_mask;
     int64_t last_seen_ms;
+    bool has_temp;
+    float temp;
+    bool has_hum;
+    float hum;
+    bool has_pir;
+    int pir;
+    bool has_lux;
+    int lux;
+    bool has_bat;
+    int bat;
+    char sens_txt[64];
 } live_node_entry_t;
 
 static bool s_ready = false;
@@ -117,7 +128,11 @@ static esp_err_t ensure_peer(const uint8_t mac[6])
     return err;
 }
 
-static void record_heartbeat(const uint8_t *src_mac, int rssi, int node_id, const char *name, bool has_state, uint32_t state_mask)
+static void record_heartbeat(const uint8_t *src_mac, int rssi, int node_id, const char *name,
+                             bool has_state, uint32_t state_mask,
+                             bool has_temp, float temp, bool has_hum, float hum,
+                             bool has_pir, int pir, bool has_lux, int lux,
+                             bool has_bat, int bat, const char *sens_txt)
 {
     if (!src_mac || !s_lock) return;
     char mac_str[18];
@@ -150,6 +165,15 @@ static void record_heartbeat(const uint8_t *src_mac, int rssi, int node_id, cons
     }
     s_live[idx].rssi = rssi;
     if (has_state) s_live[idx].state_mask = state_mask;
+    if (has_temp) { s_live[idx].has_temp = true; s_live[idx].temp = temp; }
+    if (has_hum)  { s_live[idx].has_hum = true;  s_live[idx].hum = hum; }
+    if (has_pir)  { s_live[idx].has_pir = true;  s_live[idx].pir = pir; }
+    if (has_lux)  { s_live[idx].has_lux = true;  s_live[idx].lux = lux; }
+    if (has_bat)  { s_live[idx].has_bat = true;  s_live[idx].bat = bat; }
+    if (sens_txt && sens_txt[0]) {
+        strncpy(s_live[idx].sens_txt, sens_txt, sizeof(s_live[idx].sens_txt) - 1);
+        s_live[idx].sens_txt[sizeof(s_live[idx].sens_txt) - 1] = '\0';
+    }
     s_live[idx].last_seen_ms = now_ms;
     xSemaphoreGive(s_lock);
 }
@@ -166,11 +190,30 @@ static void on_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int
     bool has_state = false;
     uint32_t state_mask = 0;
     char node_name[24] = {0};
+    bool has_temp = false, has_hum = false, has_pir = false, has_lux = false, has_bat = false;
+    float temp = 0.0f, hum = 0.0f;
+    int pir = 0, lux = 0, bat = 0;
+    char sens_txt[64] = {0};
 
     cJSON *root = cJSON_Parse(buf);
     if (root) {
         cJSON *id_item = cJSON_GetObjectItem(root, "id");
         if (cJSON_IsNumber(id_item)) node_id = id_item->valueint;
+
+        // FIX #4: Node channel discovery reply — broadcast active Hub channel immediately
+        cJSON *creq = cJSON_GetObjectItem(root, "ch_req");
+        if (cJSON_IsNumber(creq) && creq->valueint == 1) {
+            int ch = espnow_bridge_get_channel();
+            char ack[96];
+            int alen = snprintf(ack, sizeof(ack), "{\"v\":1,\"ch_ack\":1,\"ch\":%d,\"id\":%d}", ch, node_id);
+            if (alen > 0 && alen < (int)sizeof(ack) && s_ready) {
+                esp_now_send(BCAST_MAC, (const uint8_t *)ack, (size_t)alen);
+                ESP_LOGI(TAG, "CH_ACK -> node=%d ch=%d", node_id, ch);
+            }
+            cJSON_Delete(root);
+            return;
+        }
+
         cJSON *nm_item = cJSON_GetObjectItem(root, "name");
         if (cJSON_IsString(nm_item) && nm_item->valuestring[0]) {
             strncpy(node_name, nm_item->valuestring, sizeof(node_name) - 1);
@@ -180,10 +223,26 @@ static void on_recv_cb(const esp_now_recv_info_t *info, const uint8_t *data, int
             has_state = true;
             state_mask = (uint32_t)st_item->valueint;
         }
+        cJSON *it = cJSON_GetObjectItem(root, "temp");
+        if (cJSON_IsNumber(it)) { has_temp = true; temp = (float)it->valuedouble; }
+        it = cJSON_GetObjectItem(root, "hum");
+        if (cJSON_IsNumber(it)) { has_hum = true; hum = (float)it->valuedouble; }
+        it = cJSON_GetObjectItem(root, "pir");
+        if (cJSON_IsNumber(it)) { has_pir = true; pir = it->valueint ? 1 : 0; }
+        else if (cJSON_IsBool(it)) { has_pir = true; pir = cJSON_IsTrue(it) ? 1 : 0; }
+        it = cJSON_GetObjectItem(root, "lux");
+        if (cJSON_IsNumber(it)) { has_lux = true; lux = it->valueint; }
+        it = cJSON_GetObjectItem(root, "bat");
+        if (cJSON_IsNumber(it)) { has_bat = true; bat = it->valueint; }
+        it = cJSON_GetObjectItem(root, "sens");
+        if (cJSON_IsString(it) && it->valuestring[0]) {
+            strncpy(sens_txt, it->valuestring, sizeof(sens_txt) - 1);
+        }
         cJSON_Delete(root);
     }
 
-    record_heartbeat(info->src_addr, rssi, node_id, node_name, has_state, state_mask);
+    record_heartbeat(info->src_addr, rssi, node_id, node_name, has_state, state_mask,
+                     has_temp, temp, has_hum, hum, has_pir, pir, has_lux, lux, has_bat, bat, sens_txt);
 }
 
 static void on_send_cb(const uint8_t *mac_addr, esp_now_send_status_t status)
@@ -372,10 +431,26 @@ char *espnow_bridge_get_nodes_status_json_alloc(void)
         cJSON_AddNumberToObject(o, "last_seen_s", last_seen_s);
         cJSON_AddNumberToObject(o, "state_mask", live_idx >= 0 ? (double)s_live[live_idx].state_mask : 0);
         cJSON_AddStringToObject(o, "board", nd->board[0] ? nd->board : "esp32s3");
+        const char *role = nd->role[0] ? nd->role : "relay";
+        cJSON_AddStringToObject(o, "role", role);
         cJSON_AddNumberToObject(o, "boot_mode", nd->boot_mode);
         cJSON_AddNumberToObject(o, "master_btn_pin", nd->master_btn_pin);
+        if (live_idx >= 0) {
+            const live_node_entry_t *le = &s_live[live_idx];
+            if (le->has_temp || le->has_hum || le->has_pir || le->has_lux || le->has_bat || le->sens_txt[0]) {
+                cJSON *so = cJSON_AddObjectToObject(o, "sensors");
+                if (le->has_temp) cJSON_AddNumberToObject(so, "temp", le->temp);
+                if (le->has_hum)  cJSON_AddNumberToObject(so, "hum", le->hum);
+                if (le->has_pir)  cJSON_AddNumberToObject(so, "pir", le->pir);
+                if (le->has_lux)  cJSON_AddNumberToObject(so, "lux", le->lux);
+                if (le->has_bat)  cJSON_AddNumberToObject(so, "bat", le->bat);
+                if (le->sens_txt[0]) cJSON_AddStringToObject(so, "sens", le->sens_txt);
+            }
+        }
         cJSON *chs = cJSON_AddArrayToObject(o, "channels");
-        int cc = nd->channel_count > 0 ? nd->channel_count : 1;
+        bool allow_zero = (strcmp(role, "sensor") == 0 || strcmp(role, "remote") == 0);
+        int cc = nd->channel_count;
+        if (cc <= 0 && !allow_zero) cc = 1;
         if (cc > VS_MAX_NODE_CHANNELS) cc = VS_MAX_NODE_CHANNELS;
         for (int k = 0; k < cc; k++) {
             cJSON *co = cJSON_CreateObject();

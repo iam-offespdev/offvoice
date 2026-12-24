@@ -2,6 +2,7 @@ package com.example.offvoice.ui.theme
 
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.darkColorScheme
+import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.staticCompositionLocalOf
@@ -55,6 +56,20 @@ val IceCrt = CrtColors(
     muted = Color(0xFF5C7E8F)
 )
 
+val LightCrt = CrtColors(
+    bg = Color(0xFFEEF2F6),
+    surface = Color(0xFFFFFFFF),
+    surface2 = Color(0xFFF4F6FA),
+    console = Color(0xFFE9EDF3),
+    accent = Color(0xFF0F172A),
+    text = Color(0xFF0B0F19),
+    textSoft = Color(0xFF2B3547),
+    muted = Color(0xFF526075),
+    warning = Color(0xFF9A5A00),
+    danger = Color(0xFFBD1E2E),
+    border = Color(0x330F172A)
+)
+
 val LocalCrtColors = staticCompositionLocalOf { GreenCrt }
 
 @Composable
@@ -66,18 +81,33 @@ fun OffvoiceCrtTheme(
         CrtTheme.GREEN -> GreenCrt
         CrtTheme.AMBER -> AmberCrt
         CrtTheme.ICE -> IceCrt
+        CrtTheme.LIGHT -> LightCrt
     }
 
-    val colorScheme = darkColorScheme(
-        background = crtColors.bg,
-        surface = crtColors.surface,
-        surfaceVariant = crtColors.surface2,
-        primary = crtColors.accent,
-        onBackground = crtColors.text,
-        onSurface = crtColors.text,
-        onSurfaceVariant = crtColors.textSoft,
-        outline = crtColors.border
-    )
+    val colorScheme = if (theme == CrtTheme.LIGHT) {
+        lightColorScheme(
+            background = crtColors.bg,
+            surface = crtColors.surface,
+            surfaceVariant = crtColors.surface2,
+            primary = crtColors.accent,
+            onPrimary = Color.White,
+            onBackground = crtColors.text,
+            onSurface = crtColors.text,
+            onSurfaceVariant = crtColors.textSoft,
+            outline = crtColors.border
+        )
+    } else {
+        darkColorScheme(
+            background = crtColors.bg,
+            surface = crtColors.surface,
+            surfaceVariant = crtColors.surface2,
+            primary = crtColors.accent,
+            onBackground = crtColors.text,
+            onSurface = crtColors.text,
+            onSurfaceVariant = crtColors.textSoft,
+            outline = crtColors.border
+        )
+    }
 
     CompositionLocalProvider(LocalCrtColors provides crtColors) {
         MaterialTheme(

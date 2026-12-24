@@ -66,8 +66,8 @@ private fun findNodeConflicts(
 ): List<String> {
     val errors = mutableListOf<String>()
     val used = mutableMapOf<Int, String>()
-    val maxPin = when (board) { "esp32c3" -> 21; "esp32" -> 39; else -> 48 }
-    fun isRes(p: Int) = when (board) { "esp32" -> p in 6..11; "esp32c3" -> p in 12..17; else -> p in 26..37 }
+    val maxPin = when (board) { "esp8266" -> 16; "esp32c3" -> 21; "esp32" -> 39; else -> 48 }
+    fun isRes(p: Int) = when (board) { "esp32", "esp8266" -> p in 6..11; "esp32c3" -> p in 12..17; else -> p in 26..37 }
     channels.forEachIndexed { idx, ch ->
         val num = idx + 1
         when {
@@ -649,7 +649,7 @@ fun EspNowNodesScreen(
                     }
                     Text("BOARD TYPE", fontSize = 11.sp, fontFamily = FontFamily.Monospace, color = crt.textSoft)
                     Row(horizontalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())) {
-                        listOf("esp32s3" to "ESP32-S3", "esp32" to "ESP32", "esp32c3" to "ESP32-C3").forEach { (id, lbl) ->
+                        listOf("esp32s3" to "ESP32-S3", "esp32" to "ESP32", "esp32c3" to "ESP32-C3", "esp8266" to "ESP8266").forEach { (id, lbl) ->
                             FilterChip(selected = board == id, onClick = { board = id }, label = { Text(lbl, fontSize = 11.sp, fontFamily = FontFamily.Monospace) })
                         }
                     }

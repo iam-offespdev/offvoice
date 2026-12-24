@@ -16,18 +16,21 @@
 #include "freertos/FreeRTOS.h"
 #include "freertos/task.h"
 #include "nvs_flash.h"
+#include "sdkconfig.h"
 
 static const char *TAG = "OV_NODE_C3";
 
-// === OffVoice Hub & Node Configuration (Node #2: Onboard Blue LED) ===
-#define NODE_ID          2
-#define NODE_NAME        "Room 2"
-#define ESPNOW_CHANNEL   1
-#define RELAY_ACTIVE_LOW 1       // ESP32-C3 Mini onboard blue LED (GPIO 8): LOW = ON, HIGH = OFF
-#define HEARTBEAT_MS     10000
+#define NODE_ID        CONFIG_OV_NODE_ID
+#define NODE_NAME      CONFIG_OV_NODE_NAME
+#define DEFAULT_CH     CONFIG_OV_DEFAULT_CHANNEL
+#define HEARTBEAT_MS   CONFIG_OV_HEARTBEAT_MS
+#define CH_COUNT       CONFIG_OV_CH_COUNT
 
-// Broadcast heartbeat works in ALL Hub Wi-Fi modes (SoftAP MAC :C9, STA MAC :C8, AP+STA)
 static const uint8_t BCAST_MAC[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
+static uint8_t s_hub_sta_mac[6] = {0};
+static uint8_t s_hub_ap_mac[6]  = {0};
+static volatile bool s_ch_found = false;
+static volatile int s_active_ch = DEFAULT_CH;
 
 typedef struct {
     int pin;
@@ -36,14 +39,41 @@ typedef struct {
     esp_timer_handle_t pulse_timer;
 } relay_ch_t;
 
-static relay_ch_t s_ch[1] = {
-    { .pin = 8, .label = "Onboard LED", .state = false, .pulse_timer = NULL },
+#if CH_COUNT > 0
+static relay_ch_t s_ch[CH_COUNT] = {
+    { .pin = CONFIG_OV_CH1_PIN, .label = CONFIG_OV_CH1_LABEL, .state = false, .pulse_timer = NULL },
+#if CH_COUNT >= 2
+    { .pin = CONFIG_OV_CH2_PIN, .label = CONFIG_OV_CH2_LABEL, .state = false, .pulse_timer = NULL },
+#endif
+#if CH_COUNT >= 3
+    { .pin = CONFIG_OV_CH3_PIN, .label = CONFIG_OV_CH3_LABEL, .state = false, .pulse_timer = NULL },
+#endif
+#if CH_COUNT >= 4
+    { .pin = CONFIG_OV_CH4_PIN, .label = CONFIG_OV_CH4_LABEL, .state = false, .pulse_timer = NULL },
+#endif
 };
-#define CH_COUNT 1
+#endif
+
+static bool parse_mac(const char *str, uint8_t out[6])
+{
+    unsigned int b[6] = {0};
+    if (!str || sscanf(str, "%2x:%2x:%2x:%2x:%2x:%2x",
+                       &b[0], &b[1], &b[2], &b[3], &b[4], &b[5]) != 6) {
+        return false;
+    }
+    for (int i = 0; i < 6; i++) out[i] = (uint8_t)b[i];
+    return true;
+}
+
+static bool is_trusted_hub(const uint8_t *mac)
+{
+    if (!mac) return false;
+    return (memcmp(mac, s_hub_sta_mac, 6) == 0) || (memcmp(mac, s_hub_ap_mac, 6) == 0);
+}
 
 static inline int relay_level(bool on)
 {
-#if RELAY_ACTIVE_LOW
+#ifdef CONFIG_OV_ACTIVE_LOW
     return on ? 0 : 1;
 #else
     return on ? 1 : 0;
@@ -53,18 +83,30 @@ static inline int relay_level(bool on)
 static uint32_t get_state_mask(void)
 {
     uint32_t m = 0;
+#if CH_COUNT > 0
     for (int i = 0; i < CH_COUNT; i++) {
         if (s_ch[i].state) m |= (1UL << i);
     }
+#endif
     return m;
 }
 
+#if CH_COUNT > 0
 static void write_relay(relay_ch_t *ch, bool on)
 {
     ch->state = on;
     gpio_set_level((gpio_num_t)ch->pin, relay_level(on));
     ESP_LOGI(TAG, "%s (GPIO %d) -> %s [level=%d]", ch->label, ch->pin, on ? "ON" : "OFF", relay_level(on));
 }
+
+static relay_ch_t *find_ch_by_pin(int pin)
+{
+    for (int i = 0; i < CH_COUNT; i++) {
+        if (s_ch[i].pin == pin) return &s_ch[i];
+    }
+    return NULL;
+}
+#endif
 
 static void send_heartbeat(void)
 {
@@ -80,6 +122,7 @@ static void send_heartbeat(void)
     }
 }
 
+#if CH_COUNT > 0
 static void pulse_timer_cb(void *arg)
 {
     relay_ch_t *ch = (relay_ch_t *)arg;
@@ -88,19 +131,25 @@ static void pulse_timer_cb(void *arg)
         send_heartbeat();
     }
 }
-
-static relay_ch_t *find_ch_by_pin(int pin)
-{
-    for (int i = 0; i < CH_COUNT; i++) {
-        if (s_ch[i].pin == pin) return &s_ch[i];
-    }
-    return NULL;
-}
+#endif
 
 static void handle_cmd_json(const char *json)
 {
     cJSON *doc = cJSON_Parse(json);
     if (!doc) return;
+
+    // FIX #4: Handle Hub channel discovery reply
+    cJSON *cack = cJSON_GetObjectItem(doc, "ch_ack");
+    if (cJSON_IsNumber(cack) && cack->valueint == 1) {
+        cJSON *ch_it = cJSON_GetObjectItem(doc, "ch");
+        if (cJSON_IsNumber(ch_it) && ch_it->valueint >= 1 && ch_it->valueint <= 13) {
+            s_active_ch = ch_it->valueint;
+            s_ch_found = true;
+            ESP_LOGI(TAG, "Hub channel discovered: CH %d", s_active_ch);
+        }
+        cJSON_Delete(doc);
+        return;
+    }
 
     cJSON *id_it = cJSON_GetObjectItem(doc, "id");
     int id = cJSON_IsNumber(id_it) ? id_it->valueint : 0;
@@ -109,9 +158,16 @@ static void handle_cmd_json(const char *json)
         return;
     }
 
+    // FIX #1: Require explicit string "op" — never default to "on"
     cJSON *op_it = cJSON_GetObjectItem(doc, "op");
-    const char *op = cJSON_IsString(op_it) ? op_it->valuestring : "on";
+    if (!cJSON_IsString(op_it) || !op_it->valuestring || !op_it->valuestring[0]) {
+        ESP_LOGW(TAG, "Ignored command: missing or invalid 'op' field");
+        cJSON_Delete(doc);
+        return;
+    }
+    const char *op = op_it->valuestring;
 
+#if CH_COUNT > 0
     cJSON *pin_it = cJSON_GetObjectItem(doc, "pin");
     int pin = cJSON_IsNumber(pin_it) ? pin_it->valueint : s_ch[0].pin;
 
@@ -151,6 +207,9 @@ static void handle_cmd_json(const char *json)
     } else {
         ESP_LOGW(TAG, "Unsupported op '%s' on pin %d", op, pin);
     }
+#else
+    ESP_LOGI(TAG, "0-output node received op='%s' (ignored)", op);
+#endif
 
     cJSON_Delete(doc);
     send_heartbeat();
@@ -166,7 +225,15 @@ static void on_espnow_send(const uint8_t *mac_addr, esp_now_send_status_t status
 
 static void on_espnow_recv(const esp_now_recv_info_t *info, const uint8_t *data, int len)
 {
-    (void)info;
+    // FIX #1: Accept packets ONLY from trusted Hub STA/AP MACs
+    if (!info || !is_trusted_hub(info->src_addr)) {
+        if (info && info->src_addr) {
+            ESP_LOGW(TAG, "Dropped untrusted ESP-NOW src %02X:%02X:%02X:%02X:%02X:%02X",
+                     info->src_addr[0], info->src_addr[1], info->src_addr[2],
+                     info->src_addr[3], info->src_addr[4], info->src_addr[5]);
+        }
+        return;
+    }
     if (!data || len <= 0 || len >= 240) return;
     char buf[241];
     memcpy(buf, data, (size_t)len);
@@ -175,9 +242,39 @@ static void on_espnow_recv(const esp_now_recv_info_t *info, const uint8_t *data,
     handle_cmd_json(buf);
 }
 
+static void discover_hub_channel(void)
+{
+#ifdef CONFIG_OV_AUTO_CH_SCAN
+    char req[64];
+    int n = snprintf(req, sizeof(req), "{\"v\":1,\"ch_req\":1,\"id\":%d}", NODE_ID);
+    s_ch_found = false;
+    ESP_LOGI(TAG, "Scanning channels 1-13 for Hub...");
+    for (int ch = 1; ch <= 13 && !s_ch_found; ch++) {
+        esp_wifi_set_channel((uint8_t)ch, WIFI_SECOND_CHAN_NONE);
+        if (n > 0 && n < (int)sizeof(req)) {
+            esp_now_send(BCAST_MAC, (const uint8_t *)req, (size_t)n);
+        }
+        for (int wait = 0; wait < 12 && !s_ch_found; wait++) {
+            vTaskDelay(pdMS_TO_TICKS(10));
+        }
+    }
+    if (s_ch_found) {
+        esp_wifi_set_channel((uint8_t)s_active_ch, WIFI_SECOND_CHAN_NONE);
+        ESP_LOGI(TAG, "Locked to Hub channel %d", s_active_ch);
+    } else {
+        s_active_ch = DEFAULT_CH;
+        esp_wifi_set_channel((uint8_t)s_active_ch, WIFI_SECOND_CHAN_NONE);
+        ESP_LOGW(TAG, "Hub not found during scan; using fallback CH %d", s_active_ch);
+    }
+#else
+    s_active_ch = DEFAULT_CH;
+    esp_wifi_set_channel((uint8_t)s_active_ch, WIFI_SECOND_CHAN_NONE);
+#endif
+}
+
 static void init_relays(void)
 {
-    // Pre-load OFF level (HIGH for Active-LOW blue relay) BEFORE enabling output to stop boot click!
+#if CH_COUNT > 0
     for (int i = 0; i < CH_COUNT; i++) {
         gpio_reset_pin((gpio_num_t)s_ch[i].pin);
         gpio_set_level((gpio_num_t)s_ch[i].pin, relay_level(false));
@@ -192,12 +289,15 @@ static void init_relays(void)
         gpio_set_level((gpio_num_t)s_ch[i].pin, relay_level(false));
         s_ch[i].state = false;
     }
-    ESP_LOGI(TAG, "Onboard LED ready (ACTIVE-LOW): CH1=%s(G%d) -> OFF",
-             s_ch[0].label, s_ch[0].pin);
+#endif
+    ESP_LOGI(TAG, "Outputs ready: count=%d", CH_COUNT);
 }
 
 static void init_espnow(void)
 {
+    parse_mac(CONFIG_OV_HUB_STA_MAC, s_hub_sta_mac);
+    parse_mac(CONFIG_OV_HUB_AP_MAC, s_hub_ap_mac);
+
     ESP_ERROR_CHECK(esp_netif_init());
     ESP_ERROR_CHECK(esp_event_loop_create_default());
     wifi_init_config_t wcfg = WIFI_INIT_CONFIG_DEFAULT();
@@ -205,13 +305,16 @@ static void init_espnow(void)
     ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
     ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_STA));
     ESP_ERROR_CHECK(esp_wifi_start());
-    ESP_ERROR_CHECK(esp_wifi_set_channel(ESPNOW_CHANNEL, WIFI_SECOND_CHAN_NONE));
+    ESP_ERROR_CHECK(esp_wifi_set_channel((uint8_t)DEFAULT_CH, WIFI_SECOND_CHAN_NONE));
+#ifdef CONFIG_OV_TX_POWER_FIX
+    ESP_ERROR_CHECK(esp_wifi_set_max_tx_power(34)); // 8.5 dBm fix for ESP32-C3 SuperMini
+#endif
 
     uint8_t my_mac[6] = {0};
     esp_read_mac(my_mac, ESP_MAC_WIFI_STA);
-    ESP_LOGI(TAG, "Node MAC=%02X:%02X:%02X:%02X:%02X:%02X | HB=Broadcast | CH=%d",
+    ESP_LOGI(TAG, "Node MAC=%02X:%02X:%02X:%02X:%02X:%02X | Hub STA=%s AP=%s",
              my_mac[0], my_mac[1], my_mac[2], my_mac[3], my_mac[4], my_mac[5],
-             ESPNOW_CHANNEL);
+             CONFIG_OV_HUB_STA_MAC, CONFIG_OV_HUB_AP_MAC);
 
     ESP_ERROR_CHECK(esp_now_init());
     ESP_ERROR_CHECK(esp_now_register_send_cb(on_espnow_send));
@@ -219,17 +322,18 @@ static void init_espnow(void)
 
     esp_now_peer_info_t peer = {0};
     memcpy(peer.peer_addr, BCAST_MAC, 6);
-    peer.channel = ESPNOW_CHANNEL;
+    peer.channel = 0; // Follow active radio channel during discovery & runtime
     peer.ifidx = WIFI_IF_STA;
     peer.encrypt = false;
     ESP_ERROR_CHECK(esp_now_add_peer(&peer));
 
+    discover_hub_channel();
     send_heartbeat();
 }
 
 void app_main(void)
 {
-    init_relays(); // Immediately safe-OFF before anything else!
+    init_relays();
 
     esp_err_t ret = nvs_flash_init();
     if (ret == ESP_ERR_NVS_NO_FREE_PAGES || ret == ESP_ERR_NVS_NEW_VERSION_FOUND) {
@@ -239,14 +343,17 @@ void app_main(void)
     ESP_ERROR_CHECK(ret);
 
     init_espnow();
-    // 2 quick visual blinks on onboard LED to confirm alive!
-    for (int k = 0; k < 2; k++) {
+
+#if CH_COUNT > 0 && CONFIG_OV_BOOT_BLINKS > 0
+    for (int k = 0; k < CONFIG_OV_BOOT_BLINKS; k++) {
         gpio_set_level((gpio_num_t)s_ch[0].pin, relay_level(true));
         vTaskDelay(pdMS_TO_TICKS(110));
         gpio_set_level((gpio_num_t)s_ch[0].pin, relay_level(false));
         vTaskDelay(pdMS_TO_TICKS(110));
     }
-    ESP_LOGI(TAG, "=== OffVoice ESP32-C3 Node #2 Onboard LED Ready (ID=%d '%s', GPIO 8) ===", NODE_ID, NODE_NAME);
+#endif
+    ESP_LOGI(TAG, "=== OffVoice Node Ready (ID=%d '%s', CH=%d, Outputs=%d) ===",
+             NODE_ID, NODE_NAME, s_active_ch, CH_COUNT);
 
     while (1) {
         vTaskDelay(pdMS_TO_TICKS(HEARTBEAT_MS));

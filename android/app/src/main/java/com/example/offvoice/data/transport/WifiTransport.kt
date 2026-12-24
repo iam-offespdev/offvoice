@@ -257,11 +257,18 @@ class WifiTransport(
         return url.removeSuffix("/")
     }
 
+    @Volatile
+    var apiToken: String = ""
+
     private fun buildRequest(url: String): Request.Builder {
-        return Request.Builder()
+        val builder = Request.Builder()
             .url(url)
             .header("Connection", "keep-alive")
             .header("Accept", "application/json")
+        if (apiToken.isNotBlank()) {
+            builder.header("X-OffVoice-Token", apiToken)
+        }
+        return builder
     }
 
     private suspend fun executeCancellable(

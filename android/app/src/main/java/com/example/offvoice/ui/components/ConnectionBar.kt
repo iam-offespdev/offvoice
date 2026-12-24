@@ -308,11 +308,13 @@ fun ConnectionSettingsSheet(
                         CrtTheme.GREEN -> "GRN"
                         CrtTheme.AMBER -> "AMB"
                         CrtTheme.ICE -> "ICE"
+                        CrtTheme.LIGHT -> "WHT"
                     }
                     val themeAccent = when (theme) {
                         CrtTheme.GREEN -> Color(0xFF34F586)
                         CrtTheme.AMBER -> Color(0xFFFFAE24)
                         CrtTheme.ICE -> Color(0xFF38E0FF)
+                        CrtTheme.LIGHT -> if (crtTheme == CrtTheme.LIGHT) Color(0xFF0F172A) else Color(0xFFF1F5F9)
                     }
                     Box(
                         modifier = Modifier

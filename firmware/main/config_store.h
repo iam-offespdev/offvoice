@@ -60,7 +60,8 @@ typedef struct {
     int id;
     char name[24];
     char mac[18];        // "" = auto/broadcast, or "AA:BB:CC:DD:EE:FF"
-    char board[16];      // "esp32s3", "esp32", "esp32c3"
+    char board[16];      // "esp32s3", "esp32", "esp32c3", "esp8266"
+    char role[12];       // "relay" (default), "sensor", "remote", "multi"
     int default_pin;     // primary/first GPIO (kept synced with channels[0].pin)
     bool active_low;     // relay polarity (true = LOW turns relay ON)
     int boot_mode;       // 0 = ALL OFF (safe), 1 = ALL ON, 2 = Restore Last State (NVS)
@@ -117,6 +118,7 @@ typedef struct {
     char ap_pass[65];
     char sta_ssid[33];
     char sta_pass[65];
+    char api_pin[24];         // optional HTTP API auth token/PIN (empty = disabled)
     int mic_bclk;
     int mic_ws;
     int mic_din;
@@ -154,6 +156,7 @@ void config_store_get(vs_config_t *out_cfg);
 void config_store_get_status_led(int *out_pin, char *out_type, size_t out_type_len);
 void config_store_get_buzzer(int *out_pin, bool *out_enabled);
 void config_store_get_feedback(vs_feedback_t *out_fb);
+void config_store_get_api_pin(char *out_pin, size_t out_len);
 bool config_store_get_scene(int scene_id, vs_scene_t *out_scene);
 bool config_store_resolve_node(int node_id, char *out_mac, size_t out_mac_len, char *out_name, size_t out_name_len);
 char *config_store_get_json_alloc(void);

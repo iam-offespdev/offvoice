@@ -2,7 +2,7 @@
    OffVoice — Professional CRT Console UI
    Clean layered matte obsidian surfaces + selective phosphor glow.
    ZERO scanlines, ZERO horizontal grid overlays.
-   Themes: green (CRT Green) | amber (Classic IBM) | white (White Phosphor)
+   Themes: green (CRT Green) | amber (Classic IBM) | white (White Phosphor) | light (High-Contrast White)
    ========================================================================== */
 
 :root,
@@ -91,6 +91,43 @@ html[data-theme="white"] {
   --bar-mid: #edf0f5;
   --bar-high: #f5b942;
   --elev-1: inset 0 1px 0 rgba(255, 255, 255, 0.04), 0 12px 32px rgba(0, 0, 0, 0.48);
+}
+
+html[data-theme="light"] {
+  --bg: #eef2f6;
+  --sidebar-bg: #ffffff;
+  --surface: #ffffff;
+  --surface-2: #f4f6fa;
+  --surface-3: #e7ebf2;
+  --console-bg: #e9edf3;
+  --bg-glow-1: rgba(15, 23, 42, 0.035);
+  --bg-glow-2: rgba(15, 23, 42, 0.025);
+  --border: rgba(15, 23, 42, 0.20);
+  --border-subtle: rgba(15, 23, 42, 0.11);
+  --border-strong: #0b1220;
+  --text: #0b0f19;
+  --text-soft: #2b3547;
+  --muted: #526075;
+  --accent: #0f172a;
+  --accent-soft: rgba(15, 23, 42, 0.09);
+  --accent-glow: rgba(15, 23, 42, 0.14);
+  --btn-text: #ffffff;
+  --success: #0d7a42;
+  --warn: #9a5a00;
+  --danger: #bd1e2e;
+  --bar-idle: rgba(15, 23, 42, 0.14);
+  --bar-low: #64748b;
+  --bar-mid: #0f172a;
+  --bar-high: #bd1e2e;
+  --elev-1: 0 1px 2px rgba(15, 23, 42, 0.07), 0 8px 22px rgba(15, 23, 42, 0.05);
+}
+
+html[data-theme="light"] .btn.success {
+  color: #ffffff;
+}
+
+html[data-theme="light"] .toast {
+  box-shadow: 0 10px 28px rgba(15, 23, 42, 0.18);
 }
 
 * { box-sizing: border-box; }
@@ -298,7 +335,7 @@ body {
 
 .theme-switcher {
   display: grid;
-  grid-template-columns: repeat(3, 1fr);
+  grid-template-columns: repeat(2, 1fr);
   gap: 4px;
   padding: 4px;
   border-radius: 10px;
@@ -332,6 +369,7 @@ body {
 
 .swatch { width: 7px; height: 7px; border-radius: 50%; flex-shrink: 0; }
 .swatch-white { background: #edf0f5; box-shadow: 0 0 6px rgba(237, 240, 245, 0.8); }
+.swatch-light { background: #ffffff; border: 1.5px solid #0f172a; }
 .swatch-amber { background: #ffae24; box-shadow: 0 0 6px #ffae24; }
 .swatch-green { background: #34f586; box-shadow: 0 0 6px #34f586; }
 

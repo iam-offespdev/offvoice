@@ -375,5 +375,6 @@ enum class ConnectionMode {
 enum class CrtTheme {
     GREEN,
     AMBER,
-    ICE
+    ICE,
+    LIGHT
 }

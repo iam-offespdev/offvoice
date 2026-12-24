@@ -29,6 +29,16 @@ static const char *TAG = "OV_NODE_C3";
 // Broadcast heartbeat works in ALL Hub Wi-Fi modes (SoftAP MAC :C9, STA MAC :C8, AP+STA)
 static const uint8_t BCAST_MAC[6] = {0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF};
 
+// Trusted OffVoice Hub MAC allowlist (STA & SoftAP)
+static const uint8_t HUB_STA_MAC[6] = {0x68, 0x9D, 0xD2, 0xC3, 0x48, 0xC8};
+static const uint8_t HUB_AP_MAC[6]  = {0x68, 0x9D, 0xD2, 0xC3, 0x48, 0xC9};
+
+static bool is_trusted_hub(const uint8_t *mac)
+{
+    if (!mac) return false;
+    return (memcmp(mac, HUB_STA_MAC, 6) == 0) || (memcmp(mac, HUB_AP_MAC, 6) == 0);
+}
+
 typedef struct {
     int pin;
     const char *label;
@@ -110,7 +120,12 @@ static void handle_cmd_json(const char *json)
     }
 
     cJSON *op_it = cJSON_GetObjectItem(doc, "op");
-    const char *op = cJSON_IsString(op_it) ? op_it->valuestring : "on";
+    if (!cJSON_IsString(op_it) || !op_it->valuestring || !op_it->valuestring[0]) {
+        ESP_LOGW(TAG, "Ignored command: missing or invalid 'op' field");
+        cJSON_Delete(doc);
+        return;
+    }
+    const char *op = op_it->valuestring;
 
     cJSON *pin_it = cJSON_GetObjectItem(doc, "pin");
     int pin = cJSON_IsNumber(pin_it) ? pin_it->valueint : s_ch[0].pin;
@@ -166,7 +181,14 @@ static void on_espnow_send(const uint8_t *mac_addr, esp_now_send_status_t status
 
 static void on_espnow_recv(const esp_now_recv_info_t *info, const uint8_t *data, int len)
 {
-    (void)info;
+    if (!info || !is_trusted_hub(info->src_addr)) {
+        if (info && info->src_addr) {
+            ESP_LOGW(TAG, "Dropped untrusted ESP-NOW src %02X:%02X:%02X:%02X:%02X:%02X",
+                     info->src_addr[0], info->src_addr[1], info->src_addr[2],
+                     info->src_addr[3], info->src_addr[4], info->src_addr[5]);
+        }
+        return;
+    }
     if (!data || len <= 0 || len >= 240) return;
     char buf[241];
     memcpy(buf, data, (size_t)len);

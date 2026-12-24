@@ -23,11 +23,52 @@
 static const char *TAG = "WEB_SRV";
 static httpd_handle_t s_server = NULL;
 
+static bool ct_eq(const char *a, const char *b)
+{
+    size_t la = strlen(a), lb = strlen(b);
+    unsigned char diff = (unsigned char)(la != lb);
+    size_t n = la < lb ? la : lb;
+    for (size_t i = 0; i < n; i++) diff |= (unsigned char)(a[i] ^ b[i]);
+    return diff == 0;
+}
+
 static void set_cors(httpd_req_t *req)
 {
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", "*");
+    char origin[96] = {0};
+    if (httpd_req_get_hdr_value_str(req, "Origin", origin, sizeof(origin)) == ESP_OK) {
+        // Allow only Hub AP origin or local loopback — no wildcard "*"
+        if (strcmp(origin, "http://192.168.4.1") == 0 ||
+            strncmp(origin, "http://127.0.0.1", 16) == 0 ||
+            strncmp(origin, "http://localhost", 16) == 0) {
+            httpd_resp_set_hdr(req, "Access-Control-Allow-Origin", origin);
+            httpd_resp_set_hdr(req, "Vary", "Origin");
+        }
+    }
     httpd_resp_set_hdr(req, "Access-Control-Allow-Methods", "GET, POST, OPTIONS");
-    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type");
+    httpd_resp_set_hdr(req, "Access-Control-Allow-Headers", "Content-Type, X-OffVoice-Token");
+}
+
+static bool check_api_auth(httpd_req_t *req)
+{
+    char pin[24] = {0};
+    config_store_get_api_pin(pin, sizeof(pin));
+    if (!pin[0]) return true; // Auth disabled until user sets api_pin
+
+    char tok[32] = {0};
+    if (httpd_req_get_hdr_value_str(req, "X-OffVoice-Token", tok, sizeof(tok)) == ESP_OK) {
+        if (ct_eq(tok, pin)) return true;
+    }
+    char q[64] = {0};
+    if (httpd_req_get_url_query_str(req, q, sizeof(q)) == ESP_OK) {
+        if (httpd_query_key_value(q, "token", tok, sizeof(tok)) == ESP_OK) {
+            if (ct_eq(tok, pin)) return true;
+        }
+    }
+    set_cors(req);
+    httpd_resp_set_status(req, "401 Unauthorized");
+    httpd_resp_set_type(req, "application/json");
+    httpd_resp_sendstr(req, "{\"ok\":false,\"error\":\"unauthorized\"}");
+    return false;
 }
 
 static esp_err_t options_handler(httpd_req_t *req)
@@ -46,13 +87,15 @@ static char *read_req_body_alloc(httpd_req_t *req, size_t max_len)
     if (!buf) buf = (char *)malloc((size_t)req->content_len + 1);
     if (!buf) return NULL;
     size_t got = 0;
+    int timeouts = 0;
     while (got < (size_t)req->content_len) {
         int r = httpd_req_recv(req, buf + got, (size_t)req->content_len - got);
         if (r <= 0) {
-            if (r == HTTPD_SOCK_ERR_TIMEOUT) continue;
+            if (r == HTTPD_SOCK_ERR_TIMEOUT && ++timeouts <= 3) continue;
             free(buf);
             return NULL;
         }
+        timeouts = 0;
         got += (size_t)r;
     }
     buf[got] = '\0';
@@ -67,6 +110,7 @@ static esp_err_t index_handler(httpd_req_t *req)
 
 static esp_err_t status_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     char *s = sr_engine_get_status_json_alloc();
@@ -78,6 +122,7 @@ static esp_err_t status_handler(httpd_req_t *req)
 
 static esp_err_t events_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     char *s = sr_engine_get_events_json_alloc();
@@ -89,6 +134,7 @@ static esp_err_t events_handler(httpd_req_t *req)
 
 static esp_err_t get_config_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     char *s = config_store_get_json_alloc();
@@ -100,6 +146,7 @@ static esp_err_t get_config_handler(httpd_req_t *req)
 
 static esp_err_t post_config_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
 
@@ -130,6 +177,7 @@ static esp_err_t post_config_handler(httpd_req_t *req)
 
 static esp_err_t post_test_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
 
@@ -154,6 +202,7 @@ static esp_err_t post_test_handler(httpd_req_t *req)
 
 static esp_err_t mic_test_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     char *s = mic_i2s_run_test_json_alloc();
@@ -165,6 +214,7 @@ static esp_err_t mic_test_handler(httpd_req_t *req)
 
 static esp_err_t get_led_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     char *s = wled_fx_get_state_json_alloc();
@@ -176,6 +226,7 @@ static esp_err_t get_led_handler(httpd_req_t *req)
 
 static esp_err_t post_led_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
 
@@ -200,6 +251,7 @@ static esp_err_t post_led_handler(httpd_req_t *req)
 
 static esp_err_t get_nodes_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     char *s = espnow_bridge_get_nodes_status_json_alloc();
@@ -211,6 +263,7 @@ static esp_err_t get_nodes_handler(httpd_req_t *req)
 
 static esp_err_t get_speaker_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     char *s = speaker_id_get_status_json_alloc();
@@ -222,6 +275,7 @@ static esp_err_t get_speaker_handler(httpd_req_t *req)
 
 static esp_err_t post_speaker_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     char *body = read_req_body_alloc(req, 1024);
@@ -241,6 +295,7 @@ static esp_err_t post_speaker_handler(httpd_req_t *req)
 
 static esp_err_t post_speaker_enroll_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     esp_err_t err = speaker_id_start_enroll();
@@ -249,6 +304,7 @@ static esp_err_t post_speaker_enroll_handler(httpd_req_t *req)
 
 static esp_err_t post_speaker_reset_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     esp_err_t err = speaker_id_reset();
@@ -257,6 +313,7 @@ static esp_err_t post_speaker_reset_handler(httpd_req_t *req)
 
 static esp_err_t post_reset_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     esp_err_t err = config_store_reset();
@@ -273,6 +330,7 @@ static void reboot_task(void *arg)
 
 static esp_err_t post_reboot_handler(httpd_req_t *req)
 {
+    if (!check_api_auth(req)) return ESP_OK;
     set_cors(req);
     httpd_resp_set_type(req, "application/json");
     httpd_resp_sendstr(req, "{\"ok\":true,\"rebooting\":true}");

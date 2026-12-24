@@ -41,11 +41,13 @@ const BOARD_SAFE_RELAYS = {
   esp32s3: [4, 5, 16, 17, 18, 21, 22, 23],
   esp32: [4, 5, 16, 17, 18, 19, 21, 22],
   esp32c3: [2, 3, 4, 5, 6, 7, 8, 10],
+  esp8266: [5, 4, 14, 12, 13, 16, 2, 15],
 };
 const BOARD_SAFE_BTNS = {
   esp32s3: [13, 14, 19, 25],
   esp32: [13, 14, 23, 25],
   esp32c3: [0, 1, 9, 20],
+  esp8266: [12, 13, 14, 4],
 };
 const SCENE_OPS = [
   [0, "OFF"],
@@ -96,7 +98,10 @@ function resizeNodeChannels(nd, targetCount) {
   normalizeNode(nd);
   const relPool = BOARD_SAFE_RELAYS[nd.board] || BOARD_SAFE_RELAYS.esp32s3;
   const btnPool = BOARD_SAFE_BTNS[nd.board] || BOARD_SAFE_BTNS.esp32s3;
-  const n = Math.max(1, Math.min(MAX_NODE_CH, Number(targetCount) || 1));
+  const allowZero = nd.role === "sensor" || nd.role === "remote";
+  const minCh = allowZero ? 0 : 1;
+  const raw = Number(targetCount);
+  const n = Math.max(minCh, Math.min(MAX_NODE_CH, Number.isNaN(raw) ? minCh : raw));
   if (nd.channels.length > n) {
     nd.channels.length = n;
   } else {
@@ -123,7 +128,7 @@ function esc(str) {
 }
 
 const THEME_KEY = "vs_crt_theme";
-const VALID_THEMES = ["white", "amber", "green"];
+const VALID_THEMES = ["light", "white", "amber", "green"];
 
 function getThemeColors() {
   const cs = getComputedStyle(document.documentElement);
@@ -717,16 +722,19 @@ function collectUsbForms() {
 }
 
 function normalizeNode(nd) {
-  if (!nd.board || !["esp32s3", "esp32", "esp32c3"].includes(nd.board)) nd.board = "esp32s3";
+  if (!nd.board || !["esp32s3", "esp32", "esp32c3", "esp8266"].includes(nd.board)) nd.board = "esp32s3";
+  if (!nd.role || !["relay", "sensor", "remote", "multi"].includes(nd.role)) nd.role = "relay";
   if (typeof nd.boot_mode !== "number") nd.boot_mode = 0;
   if (typeof nd.master_btn_pin !== "number") nd.master_btn_pin = -1;
-  if (!Array.isArray(nd.channels) || !nd.channels.length) {
+  const allowZero = nd.role === "sensor" || nd.role === "remote";
+  if (!Array.isArray(nd.channels)) nd.channels = [];
+  if (!nd.channels.length && !allowZero) {
     nd.channels = [{ pin: nd.default_pin ?? 4, btn_pin: -1, timer_s: 0, label: "Light" }];
   }
   nd.channels.forEach((c) => {
     if (typeof c.timer_s !== "number") c.timer_s = 0;
   });
-  nd.default_pin = nd.channels[0].pin;
+  nd.default_pin = nd.channels[0]?.pin ?? (nd.default_pin ?? 4);
   return nd;
 }
 
@@ -737,10 +745,10 @@ function checkNodeConflicts(nd) {
   const used = new Map();
   const chErr = new Set();
   const board = nd.board || "esp32s3";
-  const maxPin = board === "esp32c3" ? 21 : board === "esp32" ? 39 : 48;
+  const maxPin = board === "esp8266" ? 16 : board === "esp32c3" ? 21 : board === "esp32" ? 39 : 48;
   const isRes = (p) =>
     (board === "esp32s3" && p >= 26 && p <= 37) ||
-    (board === "esp32" && p >= 6 && p <= 11) ||
+    ((board === "esp32" || board === "esp8266") && p >= 6 && p <= 11) ||
     (board === "esp32c3" && p >= 12 && p <= 17);
   (nd.channels || []).forEach((ch, idx) => {
     const p = Number(ch.pin);
@@ -769,7 +777,9 @@ function checkNodeConflicts(nd) {
         chErr.add(idx);
       } else {
         if (board === "esp32" && bp >= 34 && bp <= 39) warnings.push(`CH${idx + 1}: GPIO ${bp} needs external 10kΩ pull-up`);
+        if (board === "esp8266" && bp === 16) warnings.push(`CH${idx + 1}: GPIO 16 (D0) needs external 10kΩ pull-up`);
         if (bp === 0) warnings.push(`CH${idx + 1}: GPIO 0 is BOOT strapping pin`);
+        if (board === "esp8266" && (bp === 2 || bp === 15)) warnings.push(`CH${idx + 1}: GPIO ${bp} is a strapping pin on ESP8266`);
         if (used.has(bp)) {
           errors.push(`Conflict: GPIO ${bp} used by ${used.get(bp)} and CH${idx + 1} Button`);
           chErr.add(idx);
@@ -792,9 +802,193 @@ function generateNodeIno(nd) {
   const safeName = String(nd.name || `Node ${nd.id}`).replace(/"/g, "");
   const parts = /^([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2}):([0-9A-Fa-f]{2})$/.exec(hubMac);
   const macBytes = parts ? parts.slice(1).map((x) => "0x" + x.toUpperCase()).join(", ") : "0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF";
-  const chLines = nd.channels
-    .map((c) => `  { ${Number(c.pin)}, ${Number(c.btn_pin ?? -1)}, ${Number(c.timer_s ?? 0)}UL, "${String(c.label || "Relay").replace(/"/g, "")}", false, 0, 0, HIGH, HIGH, 0 }`)
-    .join(",\n");
+  const chLines = nd.channels.length
+    ? nd.channels
+        .map((c) => `  { ${Number(c.pin)}, ${Number(c.btn_pin ?? -1)}, ${Number(c.timer_s ?? 0)}UL, "${String(c.label || "Relay").replace(/"/g, "")}", false, 0, 0, HIGH, HIGH, 0 }`)
+        .join(",\n")
+    : `  { -1, -1, 0UL, "none", false, 0, 0, HIGH, HIGH, 0 }`;
+  if (nd.role === "sensor" && nd.channels.length === 0) {
+    const is8266 = nd.board === "esp8266";
+    const pirPin = is8266 ? 5 : nd.board === "esp32c3" ? 4 : 13;
+    return `/*
+ * OffVoice ESP-NOW Sensor Node — ${safeName} (ID: ${nd.id}, Board: ${nd.board.toUpperCase()})
+ * Hub MAC (ref): ${hubMac} | Channel: ${ch}
+ * Sends broadcast telemetry JSON: {"v":1,"hb":1,"id":${nd.id},"name":"${safeName}","temp":28.4,"hum":61,"pir":0,"bat":100}
+ * Wire PIR OUT -> GPIO ${pirPin} (change below as needed). Uncomment DHT/BME280 reads for real temp/hum.
+ */
+#include <Arduino.h>
+${is8266 ? "#include <ESP8266WiFi.h>\n#include <espnow.h>" : "#include <WiFi.h>\n#include <esp_now.h>\n#include <esp_wifi.h>"}
+
+#define NODE_ID         ${nd.id}
+#define NODE_NAME       "${safeName}"
+#define DEFAULT_CHANNEL ${ch}
+#define PIR_PIN         ${pirPin}
+#define REPORT_MS       5000
+
+${is8266 ? "uint8_t" : "const uint8_t"} BCAST_MAC[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+unsigned long g_lastTx = 0;
+int g_lastPir = -1;
+
+void sendTelemetry(int pir) {
+  float temp = 0.0f; // replace with DHT/BME280 reading
+  float hum  = 0.0f; // replace with DHT/BME280 reading
+  char msg[160];
+  int n = snprintf(msg, sizeof(msg),
+    "{\\"v\\":1,\\"hb\\":1,\\"id\\":%d,\\"name\\":\\"%s\\",\\"pir\\":%d,\\"temp\\":%.1f,\\"hum\\":%.1f,\\"bat\\":100}",
+    NODE_ID, NODE_NAME, pir, temp, hum);
+  esp_now_send(BCAST_MAC, (${is8266 ? "uint8_t*" : "const uint8_t*"})msg, n);
+  Serial.printf("[SENSOR TX] %s\\n", msg);
+}
+
+void setup() {
+  Serial.begin(115200);
+  pinMode(PIR_PIN, INPUT);
+  WiFi.mode(WIFI_STA); WiFi.disconnect();
+  ${is8266 ? "wifi_set_channel(DEFAULT_CHANNEL);\n  if (esp_now_init() != 0) { Serial.println(\"esp_now_init failed\"); return; }\n  esp_now_set_self_role(ESP_NOW_ROLE_CONTROLLER);\n  esp_now_add_peer(BCAST_MAC, ESP_NOW_ROLE_SLAVE, DEFAULT_CHANNEL, NULL, 0);" : "esp_wifi_set_channel(DEFAULT_CHANNEL, WIFI_SECOND_CHAN_NONE);\n  // esp_wifi_set_max_tx_power(34); // enable on ESP32-C3 SuperMini if TX fails\n  if (esp_now_init() != ESP_OK) { Serial.println(\"esp_now_init failed\"); return; }\n  esp_now_peer_info_t p = {};\n  memcpy(p.peer_addr, BCAST_MAC, 6); p.channel = DEFAULT_CHANNEL; p.encrypt = false;\n  esp_now_add_peer(&p);"}
+  Serial.printf("\\n=== OffVoice Sensor Node: %s (ID=%d, CH=%d) ===\\nMAC: %s\\n", NODE_NAME, NODE_ID, DEFAULT_CHANNEL, WiFi.macAddress().c_str());
+  sendTelemetry(digitalRead(PIR_PIN));
+}
+
+void loop() {
+  int pir = digitalRead(PIR_PIN);
+  unsigned long now = millis();
+  if (pir != g_lastPir || now - g_lastTx >= REPORT_MS) {
+    g_lastPir = pir;
+    g_lastTx = now;
+    sendTelemetry(pir);
+  }
+  delay(100);
+}
+`;
+  }
+  if (nd.board === "esp8266") {
+    return `/*
+ * OffVoice Multi-Channel ESP-NOW Node — ${safeName} (ID: ${nd.id}, Board: ESP8266)
+ * Hub MAC (ref): ${hubMac} | Channel: ${ch} | Channels: ${nd.channels.length}
+ * Features: 2-Way Broadcast Heartbeat, Auto-Off Timers, Push Buttons & Optional Master Button
+ * Requires: ArduinoJson library (ESP8266 Arduino core)
+ */
+#include <Arduino.h>
+#include <ESP8266WiFi.h>
+#include <espnow.h>
+#include <ArduinoJson.h>
+
+#define NODE_ID          ${nd.id}
+#define NODE_NAME        "${safeName}"
+#define DEFAULT_CHANNEL  ${ch}
+#define RELAY_ACTIVE_LOW ${nd.active_low ? 1 : 0}
+#define MASTER_BTN_PIN   ${nd.master_btn_pin ?? -1}
+#define HEARTBEAT_MS     10000
+#define DEBOUNCE_MS      50
+
+uint8_t BCAST_MAC[6] = { 0xFF, 0xFF, 0xFF, 0xFF, 0xFF, 0xFF };
+uint8_t HUB_MAC[6]   = { ${macBytes} }; // reference only
+
+struct ChSlot {
+  int pin;
+  int btnPin;
+  unsigned long timerS;
+  const char* label;
+  bool state;
+  unsigned long pulseOffAt;
+  unsigned long autoOffAt;
+  int lastBtnRead;
+  int stableBtn;
+  unsigned long lastDebounceMs;
+};
+
+static ChSlot g_ch[] = {
+${chLines}
+};
+static const int CH_COUNT = ${nd.channels.length};
+static unsigned long g_lastHb = 0;
+
+static uint32_t getStateMask() {
+  uint32_t m = 0;
+  for (int i = 0; i < CH_COUNT && i < 32; i++) if (g_ch[i].state) m |= (1UL << i);
+  return m;
+}
+static void writeRelay(ChSlot& s, bool on) {
+  s.state = on;
+  digitalWrite(s.pin, on ? (RELAY_ACTIVE_LOW ? LOW : HIGH) : (RELAY_ACTIVE_LOW ? HIGH : LOW));
+  if (on && s.timerS > 0) s.autoOffAt = millis() + (s.timerS * 1000UL);
+  else if (!on) s.autoOffAt = 0;
+}
+static ChSlot* findByPin(int pin) {
+  for (int i = 0; i < CH_COUNT; i++) if (g_ch[i].pin == pin) return &g_ch[i];
+  return nullptr;
+}
+static void sendHeartbeat() {
+  char msg[128];
+  int n = snprintf(msg, sizeof(msg), "{\\"v\\":1,\\"hb\\":1,\\"id\\":%d,\\"name\\":\\"%s\\",\\"st\\":%lu}", NODE_ID, NODE_NAME, (unsigned long)getStateMask());
+  esp_now_send(BCAST_MAC, (uint8_t*)msg, n);
+}
+static void handleMsg(const char* json) {
+  StaticJsonDocument<256> doc;
+  if (deserializeJson(doc, json)) return;
+  int id = doc["id"] | 0;
+  if (id != 0 && id != NODE_ID) return;
+  const char* op = doc["op"] | "";
+  if (!op[0]) return;
+  if (CH_COUNT == 0) return;
+  int pin = doc["pin"] | g_ch[0].pin;
+  int val = doc["val"] | 0;
+  int dur = doc["dur"] | 300;
+  ChSlot* s = findByPin(pin);
+  if (!s) return;
+  if (!strcmp(op, "on")) { s->pulseOffAt = 0; writeRelay(*s, true); }
+  else if (!strcmp(op, "off")) { s->pulseOffAt = 0; writeRelay(*s, false); }
+  else if (!strcmp(op, "toggle")) { s->pulseOffAt = 0; writeRelay(*s, !s->state); }
+  else if (!strcmp(op, "pulse")) { writeRelay(*s, true); s->pulseOffAt = millis() + constrain(dur, 20, 10000); }
+  else if (!strcmp(op, "pwm")) { s->pulseOffAt = 0; analogWrite(s->pin, map(constrain(val, 0, 100), 0, 100, 0, 255)); }
+  sendHeartbeat();
+}
+void onRecv(uint8_t*, uint8_t* d, uint8_t len) {
+  if (!d || len == 0 || len >= 240) return;
+  char buf[241]; memcpy(buf, d, len); buf[len] = '\\0';
+  handleMsg(buf);
+}
+void setup() {
+  Serial.begin(115200);
+  for (int i = 0; i < CH_COUNT; i++) {
+    digitalWrite(g_ch[i].pin, RELAY_ACTIVE_LOW ? HIGH : LOW);
+    pinMode(g_ch[i].pin, OUTPUT);
+    g_ch[i].state = false;
+    if (g_ch[i].btnPin >= 0) pinMode(g_ch[i].btnPin, INPUT_PULLUP);
+  }
+  if (MASTER_BTN_PIN >= 0) pinMode(MASTER_BTN_PIN, INPUT_PULLUP);
+  WiFi.mode(WIFI_STA); WiFi.disconnect();
+  wifi_set_channel(DEFAULT_CHANNEL);
+  if (esp_now_init() != 0) { Serial.println("esp_now_init failed"); return; }
+  esp_now_set_self_role(ESP_NOW_ROLE_COMBO);
+  esp_now_register_recv_cb(onRecv);
+  esp_now_add_peer(BCAST_MAC, ESP_NOW_ROLE_COMBO, DEFAULT_CHANNEL, NULL, 0);
+  Serial.printf("\\n=== OffVoice Node: %s (ID=%d, ESP8266, CH=%d) ===\\nMAC: %s\\n", NODE_NAME, NODE_ID, DEFAULT_CHANNEL, WiFi.macAddress().c_str());
+  sendHeartbeat();
+}
+void loop() {
+  unsigned long now = millis();
+  if (now - g_lastHb >= HEARTBEAT_MS) { g_lastHb = now; sendHeartbeat(); }
+  for (int i = 0; i < CH_COUNT; i++) {
+    if (g_ch[i].btnPin >= 0) {
+      int r = digitalRead(g_ch[i].btnPin);
+      if (r != g_ch[i].lastBtnRead) { g_ch[i].lastDebounceMs = now; g_ch[i].lastBtnRead = r; }
+      if ((now - g_ch[i].lastDebounceMs) > DEBOUNCE_MS && r != g_ch[i].stableBtn) {
+        g_ch[i].stableBtn = r;
+        if (r == LOW) { g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], !g_ch[i].state); sendHeartbeat(); }
+      }
+    }
+    if (g_ch[i].pulseOffAt && (long)(now - g_ch[i].pulseOffAt) >= 0) {
+      g_ch[i].pulseOffAt = 0; writeRelay(g_ch[i], false); sendHeartbeat();
+    }
+    if (g_ch[i].autoOffAt && (long)(now - g_ch[i].autoOffAt) >= 0) {
+      g_ch[i].autoOffAt = 0; writeRelay(g_ch[i], false); sendHeartbeat();
+    }
+  }
+  delay(8);
+}
+`;
+  }
   return `/*
  * OffVoice Multi-Channel ESP-NOW Node — ${safeName} (ID: ${nd.id}, Board: ${nd.board})
  * Hub MAC: ${hubMac} | Channel: ${ch} | Channels: ${nd.channels.length}
@@ -839,7 +1033,7 @@ struct ChSlot {
 static ChSlot g_ch[] = {
 ${chLines}
 };
-static const int CH_COUNT = sizeof(g_ch) / sizeof(g_ch[0]);
+static const int CH_COUNT = ${nd.channels.length};
 static unsigned long g_lastHb = 0;
 static int g_mLast = HIGH, g_mStable = HIGH;
 static unsigned long g_mDeb = 0, g_mDownAt = 0, g_mLastClick = 0;
@@ -880,7 +1074,9 @@ static void handleMsg(const char* json) {
   if (deserializeJson(doc, json)) return;
   int id = doc["id"] | 0;
   if (id != 0 && id != NODE_ID) return;
-  const char* op = doc["op"] | "on";
+  const char* op = doc["op"] | "";
+  if (!op[0]) return;
+  if (CH_COUNT == 0) return;
   int pin = doc["pin"] | g_ch[0].pin;
   int val = doc["val"] | 0;
   int dur = doc["dur"] | 300;
@@ -950,7 +1146,7 @@ void loop() {
       else if (!g_mLongFired) {
         if (g_mLastClick && (now - g_mLastClick) < 450) {
           g_mLastClick = 0;
-          g_ch[0].pulseOffAt = 0; writeRelay(g_ch[0], !g_ch[0].state); sendHeartbeat();
+          if (CH_COUNT > 0) { g_ch[0].pulseOffAt = 0; writeRelay(g_ch[0], !g_ch[0].state); sendHeartbeat(); }
         } else g_mLastClick = now;
       }
     }
@@ -993,7 +1189,7 @@ function renderNodesView() {
   if ($("hubChBadge")) $("hubChBadge").textContent = "CH: " + (nodesStatus.channel || 1);
 
   if (!usbConnected || !usbCfg) {
-    grid.innerHTML = `<div class="empty-state surface-card"><p>Connect your OffVoice hub in <b>Command Studio (USB Serial)</b> to create nodes, configure multi-channel relays + push buttons &amp; copy custom <code>.ino</code> sketches.</p></div>`;
+    grid.innerHTML = `<div class="empty-state surface-card"><p>Connect your OffVoice hub in <b>Command Studio (USB Serial)</b> to create nodes, configure multi-channel relays + push buttons &amp; copy custom <code>.ino</code> sketches. Need an Official WLED remote or standalone ESP-NOW code? Open <a href="./espnow-generator.html" target="_blank" rel="noopener" style="color:var(--accent)"><b>WLED / ESP-NOW Code Generator ↗</b></a>.</p></div>`;
     $("discoveredBox")?.classList.add("hidden");
     return;
   }
@@ -1019,7 +1215,22 @@ function renderNodesView() {
           : "WAITING HEARTBEAT";
         const autoMac = live?.live_mac && !nd.mac ? `Auto: ${live.live_mac}` : "Blank = Auto / Broadcast";
         const stateMask = Number(live?.state_mask || 0);
-        const chHtml = nd.channels
+        const allowZero = nd.role === "sensor" || nd.role === "remote";
+        const sens = live?.sensors;
+        const sensParts = [];
+        if (sens) {
+          if (typeof sens.temp === "number") sensParts.push(`Temp: <b>${sens.temp.toFixed(1)}°C</b>`);
+          if (typeof sens.hum === "number") sensParts.push(`Hum: <b>${sens.hum.toFixed(0)}%</b>`);
+          if (typeof sens.pir === "number") sensParts.push(`PIR: <b>${sens.pir ? "MOTION" : "Clear"}</b>`);
+          if (typeof sens.lux === "number") sensParts.push(`Lux: <b>${sens.lux}</b>`);
+          if (typeof sens.bat === "number") sensParts.push(`Bat: <b>${sens.bat}%</b>`);
+          if (sens.sens) sensParts.push(esc(sens.sens));
+        }
+        const sensHtml = (sensParts.length || nd.role === "sensor" || nd.role === "multi")
+          ? `<div style="margin:8px 0;padding:8px 10px;border:1px solid var(--border);border-radius:8px;background:var(--surface-2,transparent);font-size:11px" class="mono">${sensParts.length ? sensParts.join(" &nbsp;&middot;&nbsp; ") : `<span style="color:var(--muted)">Waiting for sensor JSON heartbeat (temp, hum, pir, lux, bat, sens)...</span>`}</div>`
+          : "";
+        const chHtml = nd.channels.length
+          ? nd.channels
           .map(
             (c, ci) => {
               const isOn = online && !!(stateMask & (1 << ci));
@@ -1036,19 +1247,20 @@ function renderNodesView() {
                     <button class="btn success btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="1" title="Turn ON">ON</button>
                     <button class="btn ghost btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="0" title="Turn OFF">OFF</button>
                     <button class="btn ghost btn-xs" data-ntest="${i}" data-ctpin="${c.pin}" data-nop="2" title="Toggle">T</button>
-                    ${nd.channels.length > 1 ? `<button class="btn danger btn-xs" data-cdel="${i}" data-cidx="${ci}" title="Remove channel">&#x2715;</button>` : ""}
+                    ${(nd.channels.length > 1 || allowZero) ? `<button class="btn danger btn-xs" data-cdel="${i}" data-cidx="${ci}" title="Remove channel">&#x2715;</button>` : ""}
                   </div>
                 </div>
                 <div class="node-ch-inputs">
                   <div><label>Label</label><input data-nidx="${i}" data-cidx="${ci}" data-ck="label" value="${esc(c.label || "")}" placeholder="Light" /></div>
-                  <div><label>Relay GPIO</label><input type="number" min="0" max="48" data-nidx="${i}" data-cidx="${ci}" data-ck="pin" value="${c.pin ?? 4}" /></div>
+                  <div><label>Out GPIO</label><input type="number" min="0" max="48" data-nidx="${i}" data-cidx="${ci}" data-ck="pin" value="${c.pin ?? 4}" /></div>
                   <div><label>Btn (-1 off)</label><input type="number" min="-1" max="48" data-nidx="${i}" data-cidx="${ci}" data-ck="btn_pin" value="${c.btn_pin ?? -1}" /></div>
                   <div><label>Timer (s)</label><input type="number" min="0" max="86400" data-nidx="${i}" data-cidx="${ci}" data-ck="timer_s" value="${c.timer_s ?? 0}" /></div>
                 </div>
               </div>`;
             }
           )
-          .join("");
+          .join("")
+          : `<div class="node-ch-row mono" style="padding:8px 10px;color:var(--muted);font-size:11px">0 outputs — running as <b>${esc(nd.role)}</b> node. Click <b>+ Add Output</b> if you want relays/LEDs too.</div>`;
         const wireRows = nd.channels
           .map((c, ci) => `<tr><td>CH${ci + 1} ${esc(c.label || "Relay")}</td><td class="mono">GPIO ${c.pin}</td><td class="mono">${Number(c.btn_pin) >= 0 ? `GPIO ${c.btn_pin} &harr; GND` : "None"}</td><td class="mono">${Number(c.timer_s) > 0 ? `${c.timer_s}s auto-off` : "-"}</td></tr>`)
           .join("") + (Number(nd.master_btn_pin) >= 0 ? `<tr><td>Master Button</td><td class="mono">dbl=CH1, 3s=ALL OFF</td><td class="mono">GPIO ${nd.master_btn_pin} &harr; GND</td><td>Failsafe</td></tr>` : "");
@@ -1064,16 +1276,18 @@ function renderNodesView() {
           </div>
           <div class="node-fields-grid">
             <div><label>Room / Node Name</label><input data-nidx="${i}" data-nk="name" value="${esc(nd.name || "")}" placeholder="e.g. Kitchen" /></div>
-            <div><label>Board Type</label><select data-nidx="${i}" data-nk="board"><option value="esp32s3" ${nd.board === "esp32s3" ? "selected" : ""}>ESP32-S3</option><option value="esp32" ${nd.board === "esp32" ? "selected" : ""}>ESP32 Classic</option><option value="esp32c3" ${nd.board === "esp32c3" ? "selected" : ""}>ESP32-C3</option></select></div>
+            <div><label>Board Type</label><select data-nidx="${i}" data-nk="board"><option value="esp32s3" ${nd.board === "esp32s3" ? "selected" : ""}>ESP32-S3</option><option value="esp32" ${nd.board === "esp32" ? "selected" : ""}>ESP32 Classic</option><option value="esp32c3" ${nd.board === "esp32c3" ? "selected" : ""}>ESP32-C3</option><option value="esp8266" ${nd.board === "esp8266" ? "selected" : ""}>ESP8266</option></select></div>
+            <div><label>Node Role</label><select data-nidx="${i}" data-nk="role"><option value="relay" ${nd.role === "relay" ? "selected" : ""}>Relay / Output</option><option value="sensor" ${nd.role === "sensor" ? "selected" : ""}>Sensor Node</option><option value="remote" ${nd.role === "remote" ? "selected" : ""}>Button / Remote</option><option value="multi" ${nd.role === "multi" ? "selected" : ""}>Mixed (Out + Sensor)</option></select></div>
+            <div><label>Channels (${allowZero ? "0" : "1"}–${MAX_NODE_CH})</label><select data-nch="${i}">${Array.from({ length: allowZero ? MAX_NODE_CH + 1 : MAX_NODE_CH }, (_, idx) => { const k = allowZero ? idx : idx + 1; return `<option value="${k}" ${nd.channels.length === k ? "selected" : ""}>${k === 0 ? "0 (No Relay)" : `${k} Output${k === 1 ? "" : "s"}`}</option>`; }).join("")}</select></div>
             <div class="span-full"><label>MAC (${esc(autoMac)})</label><input data-nidx="${i}" data-nk="mac" value="${esc(nd.mac || "")}" placeholder="AA:BB:CC:DD:EE:FF" /></div>
-            <div><label>Relay Polarity</label><select data-nidx="${i}" data-nk="active_low"><option value="false" ${!nd.active_low ? "selected" : ""}>Active HIGH</option><option value="true" ${nd.active_low ? "selected" : ""}>Active LOW</option></select></div>
+            <div><label>Output Polarity</label><select data-nidx="${i}" data-nk="active_low"><option value="false" ${!nd.active_low ? "selected" : ""}>Active HIGH</option><option value="true" ${nd.active_low ? "selected" : ""}>Active LOW</option></select></div>
             <div><label>Power-Cut Recovery</label><select data-nidx="${i}" data-nk="boot_mode"><option value="0" ${nd.boot_mode === 0 ? "selected" : ""}>All OFF (Safe)</option><option value="1" ${nd.boot_mode === 1 ? "selected" : ""}>All ON</option><option value="2" ${nd.boot_mode === 2 ? "selected" : ""}>Restore Last State</option></select></div>
-            <div><label>Master Btn (-1 off)</label><input type="number" min="-1" max="48" data-nidx="${i}" data-nk="master_btn_pin" value="${nd.master_btn_pin ?? -1}" /></div>
-            <div><label>Channels (1–${MAX_NODE_CH})</label><select data-nch="${i}">${Array.from({ length: MAX_NODE_CH }, (_, k) => `<option value="${k + 1}" ${nd.channels.length === k + 1 ? "selected" : ""}>${k + 1} Relay${k === 0 ? "" : "s"}</option>`).join("")}</select></div>
+            <div class="span-full"><label>Master Btn (-1 off)</label><input type="number" min="-1" max="48" data-nidx="${i}" data-nk="master_btn_pin" value="${nd.master_btn_pin ?? -1}" /></div>
           </div>
+          ${sensHtml}
           <div class="node-ch-head">
-            <span class="field-group-title mono" style="margin:0">RELAYS, BUTTONS &amp; TIMERS (${nd.channels.length}/${MAX_NODE_CH})</span>
-            ${nd.channels.length < MAX_NODE_CH ? `<button class="btn ghost btn-xs" data-cadd="${i}">+ Add Relay</button>` : ""}
+            <span class="field-group-title mono" style="margin:0">OUTPUTS, BUTTONS &amp; TIMERS (${nd.channels.length}/${MAX_NODE_CH})</span>
+            ${nd.channels.length < MAX_NODE_CH ? `<button class="btn ghost btn-xs" data-cadd="${i}">+ Add Output</button>` : ""}
           </div>
           <div class="node-ch-list">${chHtml}</div>
           ${cf.errors.length ? `<div class="node-err mono">${cf.errors.map(esc).join("<br>")}</div>` : ""}
@@ -1099,9 +1313,15 @@ function renderNodesView() {
           usbCfg.nodes[idx][k] = el.value === "" ? (k === "master_btn_pin" ? -1 : 0) : Number(el.value);
           renderNodesView();
           return;
-        } else if (k === "board") {
-          usbCfg.nodes[idx].board = el.value;
+        } else if (k === "board" || k === "role") {
+          usbCfg.nodes[idx][k] = el.value;
+          if (k === "role" && (el.value === "sensor" || el.value === "remote")) {
+            // Let user keep or drop channels freely; default stays untouched unless they pick 0
+          } else if (k === "role" && usbCfg.nodes[idx].channels.length === 0) {
+            resizeNodeChannels(usbCfg.nodes[idx], 1);
+          }
           renderNodesView();
+          renderUsbCommands();
           return;
         } else usbCfg.nodes[idx][k] = el.value;
         if (k === "name") renderUsbCommands();
