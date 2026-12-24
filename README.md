@@ -31,10 +31,10 @@
 
 | Feature | Cloud Speakers (Alexa / Google) | **OffVoice** |
 | --- | --- | --- |
-| **Hardware Cost (Hub)** | ₹3,500–₹10,000+ ($40–$100+) | **~₹450–₹650 (~$6–$8)** (ESP32-S3 + INMP441) |
-| **Extra Room Node Cost** | ₹1,500–₹3,000+ per smart plug/hub | **~₹150–₹250 (~$2–$3)** (ESP32-C3 / ESP8266) |
+| **Hardware Cost (Hub)** | ₹3,500–₹10,000+ (USD 40–100+) | **≈ ₹450–₹650 (USD 6–8)** (ESP32-S3 + INMP441) |
+| **Extra Room Node Cost** | ₹1,500–₹3,000+ per smart plug/hub | **≈ ₹150–₹250 (USD 2–3)** (ESP32-C3 / ESP8266) |
 | **Resources Used** | Multi-core SoC + huge cloud GPU clusters | **Single 240 MHz chip · 8 MB PSRAM · 2.1 MB app (33% free)** |
-| **Power Consumption** | ~3–8 W+ always-on | **< 0.6 W typical idle** (USB 5 V) |
+| **Power Consumption** | ≈ 3–8 W+ always-on | **< 0.6 W typical idle** (USB 5 V) |
 | **Internet Required** | Yes (stops when Wi-Fi drops) | **No — 100% Offline** |
 | **Audio Privacy** | Uploaded to cloud servers | **Never leaves the ESP32-S3** |
 | **Monthly Fee / API Keys** | Subscription / cloud accounts | **₹0 / Free forever** |
