@@ -72,6 +72,36 @@
 
 ---
 
+## How WakeNet9 + MultiNet7 Work Offline
+
+OffVoice uses **Espressif's ESP-SR** framework on top of **ESP-IDF v5.3.1** so wake-word detection and speech-command recognition run **100% locally inside the ESP32-S3** — no cloud, no internet, no audio leaving your home.
+
+<p align="center">
+  <img src="./docs/assets/espsr-pipeline.png" alt="ESP-SR Voice Processing Architecture" width="820" />
+</p>
+<p align="center"><sub><i>ESP-SR framework overview (credit: Espressif). OffVoice runs the released English <b>WakeNet9 (<code>wn9_alexa</code>)</b> + <b>MultiNet7 (<code>mn7_en</code>)</b> models on ESP-IDF v5.3.1.</i></sub></p>
+
+### Inside the Two-Stage AI Pipeline
+
+1. **Audio Front-End (INMP441 → AFE):** Captures `16 kHz / 32-bit` mono I2S audio, applies a `~90 Hz` **DC-blocker** filter, and feeds Espressif's **AFE** (`vadnet1_medium` Voice Activity Detection + WakeNet AGC) so background hum and volume swings stay under control.
+2. **Stage 1 — WakeNet9 (`wn9_alexa`):** Always listening in the background. It turns the incoming audio waveform into an **MFCC spectrogram** and runs a compact neural network (**CNN + LSTM** layers) to output the probability of the wake word **`"Alexa"`**. Supports `DET_MODE_90` (Sensitive) and `DET_MODE_95` (Strict).
+3. **Stage 2 — MultiNet7 (`mn7_en` + `flite_g2p`):** Activates **only after** WakeNet9 fires. Using on-device **grapheme-to-phoneme (`flite_g2p`)** and an FST decoder, it matches up to **80 custom English phrases** edited live from Web Studio / Wi-Fi UI / Android — **no retraining and no reflashing needed** when you add or rename commands!
+4. **Voiceprint Lock + Action Engine:** Optionally verifies the `16-D` speaker embedding (`vs_spk`), then executes local GPIO / WLED / Scenes or fires low-latency **ESP-NOW** packets to room nodes.
+
+<p align="center">
+  <img src="./docs/assets/wakenet-flow.jpg" alt="WakeNet Waveform to MFCC and Neural Network Flow" width="760" />
+</p>
+<p align="center"><sub><i>WakeNet pipeline: Raw audio waveform &rarr; MFCC spectrogram features &rarr; compact neural layers (CNN/LSTM) &rarr; wake-word confidence score.</i></sub></p>
+
+| Stage | Model / Module | Role in OffVoice | Runs When |
+| --- | --- | --- | --- |
+| **Capture + Filter** | `mic_i2s` + `vadnet1_medium` | Clean `16 kHz` audio + DC block + VAD/AGC | Always on |
+| **Wake Word** | **`WakeNet9` (`wn9_alexa`)** | Detects **`"Alexa"`** with low CPU/RAM | Always on |
+| **Command AI** | **`MultiNet7` (`mn7_en`)** | Matches up to **80 custom English phrases** | After wake (`2–20 s`) |
+| **Speaker Lock** | `speaker_id` (`16-D`) | Optional offline Voiceprint verification | On wake/command |
+
+---
+
 ## Prebuilt Releases
 
 Ready to flash and install without compiling from source:
