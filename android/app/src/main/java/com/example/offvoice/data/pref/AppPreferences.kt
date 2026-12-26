@@ -37,8 +37,8 @@ class AppPreferences(private val context: Context) {
     }
 
     val crtThemeFlow: Flow<CrtTheme> = context.dataStore.data.map { prefs ->
-        val themeStr = prefs[KEY_CRT_THEME] ?: CrtTheme.GREEN.name
-        runCatching { CrtTheme.valueOf(themeStr) }.getOrDefault(CrtTheme.GREEN)
+        val themeStr = prefs[KEY_CRT_THEME] ?: CrtTheme.LIGHT.name
+        runCatching { CrtTheme.valueOf(themeStr) }.getOrDefault(CrtTheme.LIGHT)
     }
 
     suspend fun setConnectionMode(mode: ConnectionMode) {

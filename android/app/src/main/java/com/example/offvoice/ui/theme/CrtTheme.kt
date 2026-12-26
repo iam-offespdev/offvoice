@@ -57,24 +57,24 @@ val IceCrt = CrtColors(
 )
 
 val LightCrt = CrtColors(
-    bg = Color(0xFFEEF2F6),
+    bg = Color(0xFFF6F5EE),
     surface = Color(0xFFFFFFFF),
-    surface2 = Color(0xFFF4F6FA),
-    console = Color(0xFFE9EDF3),
-    accent = Color(0xFF0F172A),
-    text = Color(0xFF0B0F19),
-    textSoft = Color(0xFF2B3547),
-    muted = Color(0xFF526075),
-    warning = Color(0xFF9A5A00),
+    surface2 = Color(0xFFF2F1E9),
+    console = Color(0xFFEEEDE5),
+    accent = Color(0xFF0B6E4F),
+    text = Color(0xFF111310),
+    textSoft = Color(0xFF474D46),
+    muted = Color(0xFF697067),
+    warning = Color(0xFFA65F00),
     danger = Color(0xFFBD1E2E),
-    border = Color(0x330F172A)
+    border = Color(0x24111310)
 )
 
-val LocalCrtColors = staticCompositionLocalOf { GreenCrt }
+val LocalCrtColors = staticCompositionLocalOf { LightCrt }
 
 @Composable
 fun OffvoiceCrtTheme(
-    theme: CrtTheme = CrtTheme.GREEN,
+    theme: CrtTheme = CrtTheme.LIGHT,
     content: @Composable () -> Unit
 ) {
     val crtColors = when (theme) {

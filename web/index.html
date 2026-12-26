@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="en" data-theme="green">
+<html lang="en" data-theme="light">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -7,7 +7,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500;600;700&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="./src/styles.css?v=20261224d" />
+  <link rel="stylesheet" href="./src/styles.css?v=20261226c" />
 </head>
 <body>
   <div class="crt-ambient" aria-hidden="true"></div>
@@ -24,7 +24,7 @@
           </svg>
         </div>
         <div class="sb-brand-text">
-          <div class="sb-title">OffVoice</div>
+          <div class="sb-title mono" style="letter-spacing:0.08em;font-weight:800">OFFVOICE<span class="brand-cursor" aria-hidden="true"></span></div>
           <div class="sb-sub mono">ESP32-S3 &middot; v1.0</div>
         </div>
       </div>
@@ -103,7 +103,7 @@
         <div class="sb-theme-box">
           <div class="sb-theme-label mono">PHOSPHOR</div>
           <div class="theme-switcher" role="group" aria-label="Theme selector">
-            <button class="theme-btn" data-theme-set="light" title="High-Contrast White">
+            <button class="theme-btn active" data-theme-set="light" title="Paper Light">
               <span class="swatch swatch-light"></span>Light
             </button>
             <button class="theme-btn" data-theme-set="white" title="White Phosphor">
@@ -112,7 +112,7 @@
             <button class="theme-btn" data-theme-set="amber" title="Classic IBM Amber">
               <span class="swatch swatch-amber"></span>IBM
             </button>
-            <button class="theme-btn active" data-theme-set="green" title="CRT Green">
+            <button class="theme-btn" data-theme-set="green" title="CRT Green">
               <span class="swatch swatch-green"></span>Green
             </button>
           </div>
@@ -137,6 +137,36 @@
       <div class="ws-body">
         <!-- TAB 1: USB FLASHER -->
         <main id="tab-flash" class="panel active">
+          <section class="paper-hero" aria-label="OffVoice Overview">
+            <div class="paper-pill mono"><span class="paper-dot"></span>OFFLINE VOICE OS &mdash; BUILT FOR ESP32-S3</div>
+            <h2 class="paper-h1">
+              <span class="paper-soft">We turn</span> &ldquo;flash &amp; wire&mdash;&rdquo;<br />
+              <span class="paper-em">into &ldquo;it&rsquo;s live offline.&rdquo;</span>
+            </h2>
+            <p class="paper-lead">
+              <b>OffVoice</b> runs <b>WakeNet9 (&ldquo;Alexa&rdquo;)</b>, <b>MultiNet7 (80 custom commands)</b>, <b>16-D Voiceprint Lock</b>, <b>17 WLED effects</b> and <b>multi-room ESP-NOW nodes</b> on a single ESP32-S3. No cloud. No subscription. Just local code that runs right from Chrome.
+            </p>
+            <div class="paper-cta-row">
+              <button type="button" class="paper-btn-solid" onclick="document.getElementById('firmwareCards')?.scrollIntoView({behavior:'smooth',block:'start'})">FLASH FIRMWARE &rarr;</button>
+              <a class="paper-btn-out" href="./espnow-generator.html" target="_blank" rel="noopener">WLED / NODE CODE GEN</a>
+              <a class="paper-btn-out" href="./downloads/OffVoice-v1.0.apk" download="OffVoice-v1.0.apk">ANDROID APK (14 MB)</a>
+            </div>
+            <div class="paper-stats mono">
+              <div><div class="paper-stat-num">80</div><div class="paper-stat-lbl">Voice Commands</div></div>
+              <div><div class="paper-stat-num">16</div><div class="paper-stat-lbl">ESP-NOW Nodes</div></div>
+              <div><div class="paper-stat-num">2.1 MB</div><div class="paper-stat-lbl">App Flash Size</div></div>
+              <div><div class="paper-stat-num">&#8377;0</div><div class="paper-stat-lbl">Cloud Fee</div></div>
+            </div>
+            <div class="paper-ticker mono" aria-hidden="true">
+              <span>ESP-SR v2</span><span class="paper-star">&#9733;</span>
+              <span>WAKE: ALEXA</span><span class="paper-star">&#9733;</span>
+              <span>VOICEPRINT 16-D</span><span class="paper-star">&#9733;</span>
+              <span>ESP32-C3 / ESP8266</span><span class="paper-star">&#9733;</span>
+              <span>OFFICIAL WLED</span><span class="paper-star">&#9733;</span>
+              <span>100% OFFLINE</span>
+            </div>
+          </section>
+
           <div class="flash-layout">
             <div class="flash-left">
               <div class="block-head">
@@ -727,6 +757,6 @@ Tip: Native USB-Serial-JTAG works best at 115200 baud.</pre>
   </div>
 
   <div id="toast" class="toast"></div>
-  <script type="module" src="./src/app.js?v=20261224d"></script>
+  <script type="module" src="./src/app.js?v=20261226a"></script>
 </body>
 </html>

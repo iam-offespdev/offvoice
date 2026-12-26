@@ -127,7 +127,7 @@ function esc(str) {
     .replace(/"/g, "&quot;");
 }
 
-const THEME_KEY = "vs_crt_theme";
+const THEME_KEY = "vs_ui_theme_v2";
 const VALID_THEMES = ["light", "white", "amber", "green"];
 
 function getThemeColors() {
@@ -145,7 +145,7 @@ function getThemeColors() {
 }
 
 function applyTheme(theme) {
-  const t = VALID_THEMES.includes(theme) ? theme : "green";
+  const t = VALID_THEMES.includes(theme) ? theme : "light";
   document.documentElement.setAttribute("data-theme", t);
   document.querySelectorAll("[data-theme-set]").forEach((b) => {
     b.classList.toggle("active", b.dataset.themeSet === t);
@@ -217,9 +217,9 @@ document.querySelectorAll("[data-theme-set]").forEach((btn) => {
   btn.addEventListener("click", () => applyTheme(btn.dataset.themeSet));
 });
 try {
-  applyTheme(localStorage.getItem(THEME_KEY) || "green");
+  applyTheme(localStorage.getItem(THEME_KEY) || "light");
 } catch (_) {
-  applyTheme("green");
+  applyTheme("light");
 }
 
 function toast(msg, ok = true) {

@@ -90,7 +90,7 @@ class AppRepository(
         .stateIn(scope, SharingStarted.Eagerly, "http://192.168.4.1")
 
     val crtThemeFlow: StateFlow<CrtTheme> = preferences.crtThemeFlow
-        .stateIn(scope, SharingStarted.Eagerly, CrtTheme.GREEN)
+        .stateIn(scope, SharingStarted.Eagerly, CrtTheme.LIGHT)
 
     val savedLanIpsFlow: StateFlow<Set<String>> = preferences.savedLanIpsFlow
         .stateIn(scope, SharingStarted.Eagerly, setOf("http://192.168.4.1"))
